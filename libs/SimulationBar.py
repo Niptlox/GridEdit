@@ -58,6 +58,8 @@ class SimulationBar:
         tick = processor.tick if processor and processor.revision == self.app.grid.field.revision else 0
         items = [("examples", "Открыть примеры"), ("run", "Pause [Enter]" if self.active else "Run [Enter]"),
                  (-50, " - "), (None, f"{self.interval} ms"), (50, " + "), (None, f"Tick {tick}")]
+        if processor and processor.revision == self.app.grid.field.revision:
+            items.append((None, processor.backend))
         for action, label in items:
             font = self.app.examples.font if action == "examples" else self.font
             text = font.render(label, True, "white")

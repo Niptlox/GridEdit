@@ -20,7 +20,7 @@ def signal(values, drivers):
 
 
 class Processor:
-    def __init__(self, field, tileset):
+    def __init__(self, field, tileset, backend="python"):
         self.field = field
         self.tileset = tileset
         self.revision = field.revision
@@ -35,6 +35,14 @@ class Processor:
         self.function_inputs = {}
         self.function_results = {}
         self.compile()
+        self.requested_backend = backend
+        self.native_step = None
+        if backend == "auto":
+            from .wasm import build
+            self.native_step = build(self)
+        elif backend != "python":
+            raise ValueError(f"Unknown simulation backend: {backend}")
+        self.backend = "Wasm" if self.native_step is not None else "Python"
 
     def compile(self):
         gates = {}
@@ -131,6 +139,10 @@ class Processor:
         })
 
     def run(self):
+        if self.native_step is not None:
+            self.native_step(self.tick)
+            self.tick += 1
+            return
         values = {}
         for pos, history in self.state.items():
             values[self.outputs[pos][0]] = history[0]
@@ -158,11 +170,12 @@ class Processor:
         self.tick += 1
 
 
-def main(tile_grid, tileset, log=print):
+def main(tile_grid, tileset, log=print, backend="auto"):
     try:
         processor = getattr(tile_grid, "_processor", None)
-        if processor is None or processor.revision != tile_grid.revision or processor.tileset is not tileset:
-            processor = tile_grid._processor = Processor(tile_grid, tileset)
+        if (processor is None or processor.revision != tile_grid.revision
+                or processor.tileset is not tileset or processor.requested_backend != backend):
+            processor = tile_grid._processor = Processor(tile_grid, tileset, backend)
         processor.function_inputs = tile_grid.function_input
         processor.function_results = tile_grid.function_result
         processor.run()

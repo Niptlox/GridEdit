@@ -58,6 +58,7 @@
     [
       "diod",
       {
+        "wasm_op": "copy",
         "label": "diod",
         "input": [ 2 ],
         "output": [ 0 ],
@@ -67,6 +68,7 @@
     [
       "lamp_on",
       {
+        "wasm_op": "lamp",
         "label": "lamp on",
         "input": [ 0],
         "output": [ ],
@@ -77,6 +79,7 @@
     [
       "lamp_off",
       {
+        "wasm_op": "lamp",
         "label": "lamp off",
         "input": [ 0],
         "output": [ ],
@@ -86,6 +89,7 @@
     [
       "not",
       {
+        "wasm_op": "not",
         "label": "not",
         "input": [ 2 ],
         "output": [ 0 ],
@@ -95,6 +99,7 @@
     [
       "xor",
       {
+        "wasm_op": "xor",
         "label": "xor",
         "input": [ 1, 2 ],
         "output": [ 0 ],
@@ -104,6 +109,7 @@
     [
       "and_2_u",
       {
+        "wasm_op": "and",
         "label": "and",
         "input": [ 1, 2 ],
         "output": [ 0 ],
@@ -113,6 +119,7 @@
     [
       "and_2_r",
       {
+        "wasm_op": "and",
         "label": "and",
         "input": [ 0, 2 ],
         "output": [ 1 ],
@@ -122,6 +129,7 @@
     [
       "and_3_u",
       {
+        "wasm_op": "and",
         "label": "and",
         "input": [ 1, 2, 3 ],
         "output": [ 0 ],
@@ -131,6 +139,7 @@
     [
       "or_2_u",
       {
+        "wasm_op": "or",
         "label": "or",
         "input": [ 1, 2 ],
         "output": [ 0 ],
@@ -140,6 +149,7 @@
     [
       "or_2_r",
       {
+        "wasm_op": "or",
         "label": "or",
         "input": [ 0, 2 ],
         "output": [ 1 ],
@@ -149,6 +159,7 @@
     [
       "or_3_u",
       {
+        "wasm_op": "or",
         "label": "or",
         "input": [ 1, 2, 3 ],
         "output": [ 0 ],
@@ -158,6 +169,7 @@
     [
       "input_on",
       {
+        "wasm_op": "input",
         "label": "input 1",
         "on_click": "switch('input_off')",
         "input": [],
@@ -168,6 +180,7 @@
     [
       "input_off",
       {
+        "wasm_op": "input",
         "label": "input 0",
         "on_click": "switch('input_on')",
         "input": [],

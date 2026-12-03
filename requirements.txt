@@ -1,1 +1,2 @@
 pygame
+wasmtime>=51,<52

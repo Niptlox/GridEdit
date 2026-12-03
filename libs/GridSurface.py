@@ -228,7 +228,7 @@ class Grid:
             self.update_display()
 
     def run(self):
-        return processing.main(self.field, self.tileset, self.show_message)
+        return processing.main(self.field, self.tileset, self.show_message, self.app.simulation_backend)
 
     def update_display(self):
         self.display = self.get_current_surface()

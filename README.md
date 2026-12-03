@@ -96,3 +96,25 @@ Run it with `python -m tests.module_suite text` if its directory is
 by the contract run alongside the individual block checks. In `logic`,
 `contracts.py` contains truth tables, wiring and bus checks, function port
 checks, and tick sequences. `test_ticks.py` covers multi-block regressions.
+
+### Compiled simulation
+
+Install the branch dependencies and launch from the repository root:
+
+```sh
+python -m pip install -r requirements.txt
+python main.py
+```
+
+Open the clock counter from **Открыть примеры** and press Enter. After the
+first tick the toolbar shows **Wasm** or **Python**. In the default
+`[simulation]` mode `backend = auto`, GridEdit generates one WebAssembly
+function from the connected boolean circuit. The Python wasmtime package
+compiles it for the host CPU. The function and its state are reused across
+ticks, pauses, speed changes and input switches. Layout edits rebuild the plan.
+
+Gates, wires, bridges, lamps, clocks, delays and both memory cells are supported.
+Circuits containing buses, function terminals, user functions or unknown operations
+use the existing Python processor for the whole circuit. A missing wasmtime
+package also selects Python. Set `backend = python` in `settings.ini` and restart
+to force the reference processor. The UI, display and tick scheduling run in Python.

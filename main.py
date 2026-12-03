@@ -24,6 +24,7 @@ class GridEditApp(App.App):
     def __init__(self, settings_file=SETTINGS_DIR / "settings.ini"):
         settings = ConfigParser()
         settings.read(settings_file, encoding="utf-8")
+        self.simulation_backend = settings.get("simulation", "backend", fallback="auto")
         self.columns = max(1, settings.getint("palette", "columns", fallback=8))
         self.show_rotations = settings.getboolean("palette", "show_rotations", fallback=False)
         desktop = pg.display.get_desktop_sizes()[0]

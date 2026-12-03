@@ -29,7 +29,10 @@ Use one of these properties per tile. Ordinary gates and wires propagate within 
 
 ### Running the clock counter
 
-Open `examples/clock-counter-2bit.lg` with Ctrl+O and press Enter. The upper
+Click **Открыть примеры** on the bottom toolbar, select **Двухбитный счётчик**,
+and press Enter to run. The menu lists schemes in `examples/` matching the
+current module’s file extension. Use ↑/↓ and Enter to choose, or Esc to cancel.
+Ctrl+S saves an edited example as a separate file. The upper
 lamp on the right is bit 0 and the lower lamp is bit 1. The clock drives two
 write-enabled memory cells per bit in opposite phases. After startup the
 counter increments every two ticks and wraps from 3 to 0.

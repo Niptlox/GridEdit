@@ -41,6 +41,8 @@ class SimulationBar:
                     if rect.collidepoint(event.pos):
                         if action == "run":
                             self.toggle()
+                        elif action == "examples":
+                            self.app.examples.open(self.app.tileset.file_extension)
                         else:
                             self.set_interval(action)
                         break
@@ -54,10 +56,11 @@ class SimulationBar:
         self.buttons.clear()
         processor = getattr(self.app.grid.field, "_processor", None)
         tick = processor.tick if processor and processor.revision == self.app.grid.field.revision else 0
-        items = [("run", "Pause [Enter]" if self.active else "Run [Enter]"),
+        items = [("examples", "Открыть примеры"), ("run", "Pause [Enter]" if self.active else "Run [Enter]"),
                  (-50, " - "), (None, f"{self.interval} ms"), (50, " + "), (None, f"Tick {tick}")]
         for action, label in items:
-            text = self.font.render(label, True, "white")
+            font = self.app.examples.font if action == "examples" else self.font
+            text = font.render(label, True, "white")
             rect = pg.Rect(x, y + 4, text.get_width() + 12, self.height - 8)
             if action is not None:
                 self.buttons[action] = rect

@@ -1,1 +1,1 @@
-pyinstaller main.py --onefile -n GridEdit -i icon.ico
+pyinstaller main.py --onefile --add-data "examples;examples" -n GridEdit -i icon.ico

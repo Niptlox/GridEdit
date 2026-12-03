@@ -17,10 +17,10 @@ CAPTION = ["GridEdit1"]
 
 
 # logger.setLevel()
-def set_filename(new_filename):
+def set_filename(new_filename, title=None):
     global FILENAME, CAPTION
     FILENAME = new_filename
-    CAPTION = [f"GridEdit '{FILENAME}'"]
+    CAPTION = [f"GridEdit '{title or FILENAME}'"]
     update_caption()
     return FILENAME
 
@@ -349,15 +349,14 @@ class Grid:
         if save_history:
             self.add_action_history({"type": "replace_group_d", "old": old, "new": new})
 
-    def open(self, directory=None):
+    def open(self, directory=None, as_example=False):
         if directory is None:
             directory = get_file_path(defaultextension=self.tileset.file_extension,
                                       filetypes=(("", "*" + self.tileset.file_extension),),
                                       title="Открыть файл", initialdir="./saves/", saveas=False)
         if directory:
             try:
-                set_filename(directory)
-                with open(FILENAME, "rb") as f:
+                with open(directory, "rb") as f:
                     data = pickle.load(f)
                     if data.get("version") in BACKWARD_COMPATIBILITY:
                         self.main_field.set_all(data["field"])
@@ -366,8 +365,13 @@ class Grid:
                     else:
                         self.main_field.set_all(data)
                         self.field = self.main_field
-                self.show_message(f"Opened: {directory}")
+                if as_example:
+                    set_filename("", title=directory.stem)
+                else:
+                    set_filename(directory)
+                self.show_message(f"Opened: {directory.name if as_example else directory}")
                 self.set_is_saved(True)
+                return True
             except Exception as exc:
                 self.show_message(f"Error open file: {exc}")
 

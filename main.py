@@ -7,6 +7,7 @@ import pygame as pg
 from libs.ColorSchema import ColorSchema
 from libs.CommandHistory import CommandHistory
 from libs.SimulationBar import SimulationBar
+from libs.ExamplesMenu import ExamplesMenu
 from libs.PgUI import App
 from libs.PgUI.InfoMessage import InfoMessage
 # from libs.ToolsMenu import ToolsMenu
@@ -44,7 +45,31 @@ class GridEditApp(App.App):
         self.tools_menu = ToolsMenu(self, (0, 0, th, height), self.color_schema, self.tileset,
                                     on_tool_selected=self.grid.set_tool_tile, columns=self.columns,
                                     show_rotations=self.show_rotations)
+        sample_dir = Path(__file__).resolve().parent / "examples"
+        self.examples = ExamplesMenu(sample_dir, self.open_example)
         self.ui_elements = [self.grid, self.tools_menu, self.info_message]
+
+    def open_example(self, path):
+        if self.grid.open(path, as_example=True):
+            self.playback.active = False
+            self.grid.edit_function = None
+            self.grid.highlighting = self.grid.line = None
+            self.grid.history.clear()
+            self.grid.history_iter = -1
+            self.grid.active_tile = None
+            self.tools_menu.set_active_tool(None)
+            positions = [p for group in self.grid.field.tile_locations.values() for p in group]
+            self.grid.scroll = [0, 0]
+            if positions:
+                xs, ys = zip(*positions)
+                cols = max(xs) - min(xs) + 1
+                rows = max(ys) - min(ys) + 1
+                size = min(self.grid.rect.w / (cols + 1), self.grid.rect.h / (rows + 1))
+                self.grid.zoom_scale = max(self.grid.zoom_min, min(4, size / self.grid.tile_side))
+                side = self.grid.zoom_scale * self.grid.tile_side
+                self.grid.scroll = [(self.grid.rect.w / side - cols) / 2 - min(xs),
+                                    (self.grid.rect.h / side - rows) / 2 - min(ys)]
+            self.grid.update_display()
 
     def palette_width(self):
         return min(10 + 58 * self.columns, max(1, self.rect.w * 2 // 5))
@@ -64,14 +89,20 @@ class GridEditApp(App.App):
                 self.info_message.screen_size = self.rect.w, height
                 self.info_message.update_rect()
             return
+        if self.examples.visible:
+            self.examples.pg_event(event, self.rect)
+            return
         if self.playback.pg_event(event):
             return
         [el.pg_event(event) for el in self.ui_elements]
 
     def update(self):
-        self.playback.advance(pg.time.get_ticks())
+        if not self.examples.visible:
+            self.playback.advance(pg.time.get_ticks())
         [el.draw(self.screen) for el in self.ui_elements]
         self.playback.draw(self.screen)
+        if self.examples.visible:
+            self.examples.draw(self.screen)
         pg.display.flip()
 
 

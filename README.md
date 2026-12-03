@@ -38,3 +38,43 @@ and restart GridEdit to apply changes.
   palette icon shows its orientation. Over the palette, the wheel scrolls.
 - `show_rotations = yes` lists all four orientations. Alt + wheel rotates the
   selection in either mode. Ctrl + wheel zooms the grid.
+
+### Testing modules
+
+From the repository root, with the project's requirements installed:
+
+```sh
+python -m tests.module_suite logic       # one module, with block names in the report
+python -m tests.module_suite             # all installed modules
+python -m unittest discover -s tests -b  # module contracts and runner regressions
+```
+
+Each directory under `moduls/` containing `tileset.res` or `contracts.py` is
+discovered. Provide `moduls/<name>/contracts.py` with these two exports:
+
+- `block_ids()` reads the actual inventory from the module's registry or
+  resources. Include a template once and exercise an instance from its factory.
+- `CHECKS` maps each inventory key to a callable receiving that key. A check
+  constructs a fresh fixture, exercises the real block, and raises an assertion
+  on unexpected output. Several block types can share a parameterized check.
+  The inventory check reports missing and obsolete keys.
+
+For example, a text-processing module can supply this entire contract:
+
+```python
+from .blocks import BLOCKS  # maps public block names to callables
+
+def block_ids():
+    return BLOCKS.keys()
+
+def check_uppercase(key):
+    assert BLOCKS[key]("aB3") == "AB3"
+
+CHECKS = {"uppercase": check_uppercase}
+```
+
+Run it with `python -m tests.module_suite text` if its directory is
+`moduls/text`. Additional `unittest.TestCase` classes defined in or imported
+by the contract run alongside the individual block checks. In `logic`,
+`contracts.py` contains truth tables, wiring and bus checks, function port
+checks, and tick sequences. `test_ticks.py` covers multi-block regressions.

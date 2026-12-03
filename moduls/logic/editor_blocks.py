@@ -1,4 +1,5 @@
 """Editor-facing tiles, with ordinary uint32 ports and no external resources."""
+from .indicator_art import indicator_image, pixel_rgba, surface_from_rgba
 
 
 def key_info(key):
@@ -15,7 +16,7 @@ def key_info(key):
 
 def display_base(key):
     base = key.partition(':')[0]
-    return base if base in ('display_dec', 'display_bin', 'display_signed', 'display_bin_signed') else None
+    return base if base in ('display_dec', 'display_bin', 'display_signed', 'display_bin_signed', 'register_u32') else None
 
 
 def display_value(key):
@@ -30,15 +31,12 @@ def display_value(key):
 
 
 def pixel_image(active=False, glow=False):
-    import pygame as pg
-    surface = pg.Surface((16, 16), pg.SRCALPHA)
-    surface.fill('#18292e')
-    pg.draw.rect(surface, '#6fea96' if active else '#2d4144', (3, 3, 10, 10), border_radius=2)
-    if active:
-        pg.draw.rect(surface, '#b5ffbd', (4, 4, 8, 8), 1, border_radius=2)
-    if glow:
-        pg.draw.rect(surface, '#62776d', (7, 14, 2, 1))
-    return surface
+    return surface_from_rgba(pixel_rgba(active, glow), 16)
+
+
+def register_properties():
+    return {'input': [2, 1], 'output': [0], 'memory': True,
+            'show_word': True, 'label': 'Register uint32: data below, write right, Q above'}
 
 
 def pixel_properties(base, hold):
@@ -112,7 +110,12 @@ def install(tiles):
                                  'states': states, 'label': f'{kind} {value}: Ctrl+right click'}, groups['Numeric I/O'], bool(active), not active)
                 tiles.state_families[key] = states
     for key, label in [('display_dec','10'), ('display_bin','01'), ('display_signed','±'), ('display_bin_signed','±01')]:
-        add(key, label, {'input': [0], 'output': [], 'op': 'word_indicator'}, groups['Numeric I/O'])
+        tiles.add_tile(key, [indicator_image(key, label, r) for r in range(4)],
+                       {'input': [0], 'output': [], 'op': 'word_indicator', 'label': key})
+        groups['Numeric I/O']['tiles'].append(key)
+    key = 'register_u32'
+    tiles.add_tile(key, [indicator_image(key, 'R', r) for r in range(4)], register_properties())
+    next(g for g in tiles.groups if g['title'] == 'Sequential')['tiles'].append(key)
     for key, label, op in [('div_safe','÷','div_safe'), ('absdiff','|−|','absdiff'), ('mask_word','EN','mask_word')]:
         add(key, label, {'input': [2,3], 'output': [0], 'op': op}, groups['Extra arithmetic'])
     # Exact three-way wire; unlike a four-way junction it cannot touch an unrelated neighbour.

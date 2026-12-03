@@ -59,6 +59,10 @@ def emit(plan, layout, name, arguments, results):
     code = []
     for pos, slot in slots.items():
         code.append(f"{slot} i32.load local.set {output(pos)}")
+        if pos in plan.register_indicators:
+            address = layout.size
+            code.append(f"{layout.allocate(4)} local.get {output(pos)} i32.store")
+            layout.indicators.append((address, plan.register_indicators[pos]))
     for pos, period in plan.clock.items():
         code.append(f"local.get $tick i64.const {period} i64.div_u "
                     f"i32.wrap_i64 i32.const 1 i32.and i32.eqz local.set {output(pos)}")

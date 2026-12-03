@@ -1,6 +1,7 @@
 from libs.Tileset import TileSet as _TileSet, load_images
 from .annotations import is_comment
-from .editor_blocks import install, display_base, display_value, image
+from .editor_blocks import install, display_base, display_value
+from .indicator_art import indicator_image
 
 
 class TileSet(_TileSet):
@@ -48,7 +49,7 @@ class TileSet(_TileSet):
     def get_tile_image(self, key, scale=1):
         name, rotation = (key, 0) if isinstance(key, str) else key
         if display_base(name) and ':' in name:
-            return image(display_value(name), ((rotation)%4,), side=max(1,round(16*scale)))
+            return indicator_image(display_base(name), display_value(name), rotation, side=max(1,round(16*scale)))
         return super().get_tile_image(key, scale)
 
     def new_function(self, name, field):

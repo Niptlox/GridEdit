@@ -95,6 +95,28 @@ class EditorRegions(unittest.TestCase):
         grid.update_display()
         self.assertEqual(incremental, pg.image.tostring(grid.display, 'RGB'))
 
+    def test_register_sprite_and_runtime_pick(self):
+        grid = self.grid
+        grid.field[1,1] = 'register_u32', 0
+        grid.field[1,2] = 'digit_7_on', 0
+        grid.field[2,1] = 'input_on', 3
+        grid.field[1,0] = 'display_dec', 2
+        grid.update_display()
+        for _ in range(2):
+            self.assertTrue(grid.run())
+            grid.refresh_simulation()
+        self.assertEqual(grid.field[1,1], ('register_u32:7',0))
+        self.assertEqual(grid.field[1,0], ('display_dec:7',2))
+        incremental = pg.image.tostring(grid.display, 'RGB')
+        grid.update_display()
+        self.assertEqual(incremental, pg.image.tostring(grid.display, 'RGB'))
+        grid.pick((1,1))
+        self.assertEqual(grid.active_tile, ('register_u32',0))
+        for rot in range(4):
+            for side in (0.5,1,4):
+                image = grid.tileset.get_tile_image(('register_u32:4294967295',rot),side)
+                self.assertEqual(image.get_size(), (round(16*side),)*2)
+
     def test_pixel_selection_fill_undo_and_pick(self):
         grid = self.grid
         grid.set_tool_tile(('pixel_off', 0))

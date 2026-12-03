@@ -58,6 +58,7 @@ class Processor:
         self.function_inputs = {}
         self.function_results = {}
         self.pixel_indicators = {}
+        self.register_indicators = {}
         self.compile()
         self.native_step = None
         if backend == "auto":
@@ -124,6 +125,8 @@ class Processor:
                 if prop["memory"] == "set_reset":
                     self.reset_cells.add(pos)
                 self.state[pos] = deque([0], maxlen=1)
+                if prop.get("show_word"):
+                    self.register_indicators[pos] = self.word_indicator(pos, key, rotation)
             elif "clock" in prop:
                 period = prop["clock"]
                 if type(period) is not int or period < 1:
@@ -136,6 +139,12 @@ class Processor:
             self.order = [p for p in order.static_order() if p in self.operations]
         except CycleError as exc:
             raise ValueError("Combinational loop: insert a delay or memory cell") from exc
+
+    def word_indicator(self, pos, key, rotation):
+        base = key.partition(':')[0]
+        def indicate(args):
+            self.field[pos] = f'{base}:{args[0]}', rotation
+        return indicate
 
     def operation(self, pos, key, rotation, prop):
         op = prop.get("op", prop.get("wasm_op"))
@@ -169,10 +178,7 @@ class Processor:
                 return args
             return pixel
         if op == "word_indicator":
-            base = key.partition(':')[0]
-            def indicate_word(args):
-                self.field[pos] = f'{base}:{args[0]}', rotation
-            return indicate_word
+            return self.word_indicator(pos, key, rotation)
         if op == "argument":
             return lambda args: uint32(self.function_inputs.get(prop["port"], 0))
         if op == "result":
@@ -239,6 +245,8 @@ class Processor:
         values = {}
         for pos, history in self.state.items():
             values[self.outputs[pos][0]] = history[0]
+            if pos in self.register_indicators:
+                self.register_indicators[pos]([history[0]])
         for pos, period in self.clock.items():
             values[self.outputs[pos][0]] = (self.tick // period) % 2 == 0
         for pos in self.order:

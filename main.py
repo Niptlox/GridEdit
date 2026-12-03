@@ -35,7 +35,7 @@ class GridEditApp(App.App):
         super(GridEditApp, self).__init__(screen)
         self.command_history = CommandHistory()
         self.tileset = TileSet()
-        self.tileset.load("moduls/logic")
+        self.tileset.load(settings.get("simulation", "tileset", fallback="moduls/logic"))
         self.color_schema = ColorSchema
         self.playback = SimulationBar(self, settings.getint("simulation", "tick_ms", fallback=200))
         height = max(1, self.rect.h - self.playback.height)

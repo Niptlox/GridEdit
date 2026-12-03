@@ -17,8 +17,8 @@ class ChunkGrid(_ChunkGrid):
             return
         super().__setitem__(pos, value)
         if old and value and old[1] == value[1]:
-            pair = {old[0], value[0]}
-            if pair in ({"input_on", "input_off"}, {"lamp_on", "lamp_off"}):
+            states = getattr(self, "_state_families", {}).get(old[0], ())
+            if value[0] in states:
                 return
         self.revision += 1
 
@@ -35,6 +35,7 @@ class ChunkGrid(_ChunkGrid):
     def __getstate__(self):
         state = super().__getstate__()
         state.pop("_processor", None)
+        state.pop("_state_families", None)
         return state
 
     def set_tile_key(self, pos, tile_key):
@@ -50,13 +51,11 @@ class ChunkGrid(_ChunkGrid):
 
     def run_function(self, function_d, input_val, tileset):
         field = function_d["field"]
-        for key, val in zip(function_d["input"], input_val):
-            self.set_function_input(key, val)
-        main(field, tileset)
-        res = []
-        for key in function_d["output"]:
-            res.append(self.get_function_result(key))
-        return res
+        field.function_input = dict(zip(function_d["input"], input_val))
+        field.function_result.clear()
+        if not main(field, tileset):
+            raise ValueError("Function evaluation failed")
+        return [field.function_result.get(port, 0) for port in function_d["output"]]
 
     def get_function_input(self, num):
         return self.function_input.get(num)

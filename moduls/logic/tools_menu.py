@@ -10,13 +10,14 @@ class ToolsMenu(_ToolsMenu):
                  columns=4, show_rotations=True):
         super(ToolsMenu, self).__init__(app, rect, color_schema, tileset, on_tool_selected,
                                          columns=columns, show_rotations=show_rotations)
-        self.additional_tools["magic_line"] = Button(self.switch_magic_line, (0, 0, 25, 25),
-                                                     open_ui_image("magic_line.png"))
-        self.additional_tools["add_function"] = Button(self.add_function, (0, 0, 25, 25),
-                                                     open_ui_image("add_function.png"))
+        if tileset.line_tiles:
+            self.additional_tools["magic_line"] = Button(self.switch_magic_line, (0, 0, 25, 25),
+                                                        open_ui_image("magic_line.png"))
+        if tileset.function_config:
+            self.additional_tools["add_function"] = Button(self.add_function, (0, 0, 25, 25),
+                                                          open_ui_image("add_function.png"))
         self.update_display()
         self.magic_line_mode = True
-        self.function_index = 1
 
     def switch_magic_line(self, btn: Button):
         if self.magic_line_mode:

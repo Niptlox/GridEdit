@@ -1,5 +1,6 @@
 """Lower a compiled uint32 circuit to one WebAssembly function per layout."""
 from functools import lru_cache
+from struct import Struct
 
 
 @lru_cache(maxsize=1)
@@ -19,32 +20,33 @@ def combine(op, args, identity):
     return " ".join([args[0], *(f"{arg} i32.{op}" for arg in args[1:])])
 
 
-def build(plan):
-    """Return a native tick runner, or None for circuits with Python-only blocks."""
-    ops = {}
-    for pos in plan.order:
-        key = plan.field[pos][0]
-        op = plan.tileset.get_properties(key).get("wasm_op")
-        if op not in {"input", "lamp", "copy", "not", "and", "or", "xor", "pack", "unpack", "add"}:
-            return None
-        ops[pos] = op
-    try:
-        from wasmtime import Store, Module, Instance
-    except ImportError:
-        return None
+class UnsupportedOperation(Exception):
+    pass
 
-    inputs = [p for p, op in ops.items() if op == "input"]
-    lamps = [p for p, op in ops.items() if op == "lamp"]
-    # Linear memory starts with the I/O buffer, then one ring per stateful block.
-    address = {p: i for i, p in enumerate(inputs + lamps)}
-    end = (len(address) + 3) & ~3
+
+class Layout:
+    def __init__(self):
+        self.size = 0
+        self.functions = []
+        self.call_count = 0
+        self.sources = []
+        self.indicators = []
+        self.fields = {}
+
+    def allocate(self, size):
+        address = self.size
+        self.size += size
+        return constant(address)
+
+
+def emit(plan, layout, name, arguments, results):
+    """Emit one callable Wasm function with private state for this placement."""
     slots = {}
     for pos, history in plan.state.items():
         length = len(history)
-        slots[pos] = constant(end)
+        slots[pos] = layout.allocate(4 * length)
         if length > 1:
             slots[pos] += f" local.get $tick i64.const {length} i64.rem_u i32.wrap_i64 i32.const 4 i32.mul i32.add"
-        end += 4 * length
 
     ports = [port for outputs in plan.outputs.values() for port in outputs]
     names = {port: f"$v{i}" for i, port in enumerate(ports)}
@@ -72,12 +74,46 @@ def build(plan):
         return f"{value} i32.eqz i32.eqz"
 
     for pos in plan.order:
-        op = ops[pos]
+        prop = plan.tileset.get_properties(plan.field[pos][0])
+        op = prop.get("op", prop.get("wasm_op"))
         args = [net_value(net) for net in plan.inputs[pos]]
-        if op == "input":
-            result = f"{constant(address[pos])} i32.load8_u"
-        elif op == "lamp":
-            code.append(f"{constant(address[pos])} {bit(args[0])} i32.store8")
+        if prop.get("is_function"):
+            from .processing import Processor
+            field = prop["field"]
+            child = Processor(field, plan.tileset, ancestors=plan.ancestors)
+            layout.fields[field] = field.revision
+            layout.call_count += 1
+            child_name = f"$f{layout.call_count}"
+            emit(child, layout, child_name, prop["input"], prop["output"])
+            code.extend(["local.get $tick", *args, f"call {child_name}"])
+            for port in reversed(plan.outputs[pos]):
+                code.append(f"local.set {names[port]}")
+            continue
+        if op == "argument":
+            port = prop["port"]
+            if arguments is None:
+                address = layout.size
+                result = f"{layout.allocate(4)} i32.load"
+                layout.sources.append((address, plan.operations[pos]))
+            else:
+                result = f"local.get $arg{port}" if port in arguments else constant(0)
+        elif op == "result":
+            port = prop["port"]
+            if results is None:
+                address = layout.size
+                code.append(f"{layout.allocate(4)} {args[0]} i32.store")
+                layout.indicators.append((address, plan.operations[pos]))
+            elif port in results:
+                code.append(f"{args[0]} local.set $res{port}")
+            continue
+        elif op == "source":
+            address = layout.size
+            result = f"{layout.allocate(4)} i32.load"
+            layout.sources.append((address, plan.operations[pos]))
+        elif op == "indicator":
+            address = layout.size
+            code.append(f"{layout.allocate(4)} {args[0]} i32.store")
+            layout.indicators.append((address, plan.operations[pos]))
             continue
         elif op == "copy":
             result = args[0]
@@ -92,8 +128,10 @@ def build(plan):
             for i, port in enumerate(plan.outputs[pos]):
                 code.append(f"{args[0]} i32.const {i} i32.shr_u i32.const 1 i32.and local.set {names[port]}")
             continue
-        else:
+        elif op in {"and", "or", "xor"}:
             result = combine(op, [bit(arg) for arg in args], int(op == "and"))
+        else:
+            raise UnsupportedOperation(op)
         code.append(f"{result} local.set {output(pos)}")
 
     for pos, slot in slots.items():
@@ -107,25 +145,40 @@ def build(plan):
         code.append(f"{slot} {value} i32.store")
 
     locals_wat = "(local $pick i32) " + " ".join(f"(local {name} i32)" for name in names.values())
-    pages = max(1, (end + 65535) // 65536)
-    wat = (f'(module (memory (export "io") {pages}) '
-           f'(func (export "step") (param $tick i64) {locals_wat}\n' + "\n".join(code) + "))")
+    params = " ".join(f"(param $arg{port} i32)" for port in arguments or ())
+    returns = " ".join("(result i32)" for port in results or ())
+    locals_wat += " " + " ".join(f"(local $res{port} i32)" for port in results or ())
+    code.extend(f"local.get $res{port}" for port in results or ())
+    export = '(export "step")' if arguments is None else ""
+    layout.functions.append(f"(func {name} {export} (param $tick i64) {params} {returns} {locals_wat} "
+                            + "\n".join(code) + ")")
+
+
+def build(plan):
+    try:
+        from wasmtime import Store, Module, Instance
+    except ImportError:
+        return None
+    layout = Layout()
+    try:
+        emit(plan, layout, "$root", None, None)
+    except UnsupportedOperation:
+        return None
+    pages = max(1, (layout.size + 65535) // 65536)
+    wat = f'(module (memory (export "io") {pages}) ' + "\n".join(layout.functions) + ")"
     store = Store(engine())
-    module = Module(engine(), wat)
-    exports = Instance(store, module, []).exports(store)
-    step, memory = exports["step"], exports["io"]
-    field = plan.field
+    exports = Instance(store, Module(engine(), wat), []).exports(store)
+    memory, step = exports["io"], exports["step"]
+    plan.body_revisions = layout.fields
+    buffer = memory.get_buffer_ptr(store)
+    word = Struct("<I")
 
     def advance(tick):
-        if inputs:
-            memory.write(store, bytes(field[p][0] == "input_on" for p in inputs))
+        for address, read in layout.sources:
+            word.pack_into(buffer, address, read(()))
         step(store, tick)
-        if lamps:
-            values = memory.read(store, len(inputs), len(inputs) + len(lamps))
-            for pos, value in zip(lamps, values):
-                key, rotation = field[pos]
-                new_key = "lamp_on" if value else "lamp_off"
-                if new_key != key:
-                    field[pos] = new_key, rotation
+        for address, write in layout.indicators:
+            value, = word.unpack_from(buffer, address)
+            write([value])
 
     return advance

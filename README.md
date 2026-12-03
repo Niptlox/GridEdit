@@ -114,11 +114,34 @@ compiles it for the host CPU. The function and its state are reused across
 ticks, pauses, speed changes and input switches. Layout edits rebuild the plan.
 
 Gates, wires, bridges, lamps, clocks, delays, both memory cells, pack/unpack and uint32 addition are supported.
-Circuits containing function terminals, user functions or unknown operations
-use the existing Python processor for the whole circuit. A missing wasmtime
-package also selects Python. Set `backend = python` in `settings.ini` and restart
-to force the reference processor. The UI, display and tick scheduling run in Python.
+User-defined functions compile to direct Wasm calls, including nested calls.
+Each placement has its own delay and memory cells. Editing a compiled function
+body rebuilds the native plan and restarts its clock and memory on the next tick.
+A custom Python-only operation anywhere in the circuit or a missing wasmtime
+package selects the Python runner. Set `backend = python` to force it.
 
+### Configuring a compatible module
+
+Set `[simulation] tileset` in `settings.ini` to the directory containing
+the module's `tileset.res`. The property list follows sprite-sheet order.
+Use `op` to select a built-in operation for both backends.
+
+For example, add two named sprites to the property list, expose the initial
+sprite in a palette group, and add this entry to `state_families`:
+
+```json
+{"op":"indicator","states":["relay_open","relay_closed"],"input":[3],"output":[]}
+```
+
+Zero selects the first sprite, any other word selects the second. Both inherit
+the same ports. Use `source` with one output and `toggle: true` for a switch.
+
+The optional `functions` section names the template tile, palette group, color
+atlas and overlay offset. Its template's input/output arrays define the call
+signature in connector order (0 top, 1 right, 2 bottom, 3 left). Body tiles
+with `op: "argument"` read the corresponding `port`; tiles with
+`op: "result"` write it. Use the add-function tool to create the body,
+Escape to return, and Ctrl-click a function in the palette to edit it.
 
 ### Numeric signals
 

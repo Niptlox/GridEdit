@@ -22,7 +22,7 @@ class WasmTests(unittest.TestCase):
             for pos in ((9, 6), (9, 2)):
                 self.assertEqual(processors[0].field[pos], processors[1].field[pos], (tick, pos))
 
-    def test_edits_and_python_only_blocks(self):
+    def test_edits_and_function_terminals(self):
         field, tiles = ChunkGrid(), TileSet()
         tiles.load("moduls/logic")
         field[0, 0] = "input_off", 0
@@ -38,7 +38,7 @@ class WasmTests(unittest.TestCase):
             self.assertIs(field._processor, compiled)
         field[0, 1] = "function_in_0", 0
         main(field, tiles, self.fail)
-        self.assertEqual(field._processor.backend, "Python")
+        self.assertEqual(field._processor.backend, "Wasm")
         field[0, 1] = None
         main(field, tiles, self.fail)
         self.assertEqual(field._processor.backend, "Wasm")

@@ -35,14 +35,20 @@ def signal(values, drivers):
 
 
 class Processor:
-    def __init__(self, field, tileset, backend="python"):
+    def __init__(self, field, tileset, backend="python", ancestors=()):
         self.field = field
         self.tileset = tileset
         self.revision = field.revision
+        if id(field) in ancestors:
+            raise ValueError("Recursive circuit function")
+        self.ancestors = (*ancestors, id(field))
+        self.requested_backend = backend
+        field._state_families = getattr(tileset, "state_families", {})
         self.tick = 0
         self.state = {}
         self.reset_cells = set()
         self.children = {}
+        self.body_revisions = {}
         self.inputs = {}
         self.outputs = {}
         self.operations = {}
@@ -50,7 +56,6 @@ class Processor:
         self.function_inputs = {}
         self.function_results = {}
         self.compile()
-        self.requested_backend = backend
         self.native_step = None
         if backend == "auto":
             from .wasm import build
@@ -128,24 +133,47 @@ class Processor:
             raise ValueError("Combinational loop: insert a delay or memory cell") from exc
 
     def operation(self, pos, key, rotation, prop):
-        if key in ("input_on", "input_off"):
-            return lambda _: self.field[pos][0] == "input_on"
+        op = prop.get("op", prop.get("wasm_op"))
+        if op == "source":
+            return lambda args: self.tileset.get_properties(self.field[pos][0])["value"]
+        if op == "indicator":
+            def indicate(args):
+                key = prop["states"][bool(args[0])]
+                if self.field[pos][0] != key:
+                    self.field[pos] = key, rotation
+            return indicate
+        if op == "argument":
+            return lambda args: uint32(self.function_inputs.get(prop["port"], 0))
+        if op == "result":
+            return lambda args: self.function_results.__setitem__(prop["port"], args[0])
         if prop.get("is_function"):
             def call(inputs):
                 child = self.children.get(pos)
                 field = prop["field"]
                 if child is None or child.revision != field.revision:
-                    child = self.children[pos] = Processor(field, self.tileset)
+                    child = Processor(field, self.tileset, self.requested_backend, self.ancestors)
+                    self.children[pos] = child
                 child.function_inputs = dict(zip(prop["input"], inputs))
                 child.run()
-                return [child.function_results.get(port, False) for port in prop["output"]]
+                results = [child.function_results.get(port, 0) for port in prop["output"]]
+                return results[0] if len(results) == 1 else results
             return call
 
+        operations = {
+            "copy": lambda args: args[0],
+            "not": lambda args: not args[0],
+            "add": sum, "and": all, "or": any,
+            "xor": lambda args: sum(map(bool, args)) % 2,
+            "pack": pack,
+            "unpack": lambda args: unpack(args[0], len(prop["output"])),
+        }
+        if op in operations:
+            return operations[op]
         def switch(key):
             if self.field[pos][0] != key:
                 self.field[pos] = key, rotation
 
-        return eval(prop["processing"], {
+        custom = eval(prop["processing"], {
             "any_v": any,
             "pack": pack,
             "unpack": unpack,
@@ -155,7 +183,18 @@ class Processor:
             "set_result": lambda port, value: self.function_results.__setitem__(port, value),
         })
 
+        return lambda args: custom(args[0] if len(args) == 1 else args)
+
+    def _rebuild_native(self):
+        from .wasm import build
+        self.body_revisions.clear()
+        self.native_step = build(self)
+        self.backend = "Wasm" if self.native_step else "Python"
+        self.tick = 0
+
     def run(self):
+        if any(field.revision != revision for field, revision in self.body_revisions.items()):
+            self._rebuild_native()
         if self.native_step is not None:
             self.native_step(self.tick)
             self.tick += 1
@@ -167,7 +206,7 @@ class Processor:
             values[self.outputs[pos][0]] = (self.tick // period) % 2 == 0
         for pos in self.order:
             args = [signal(values, net) for net in self.inputs[pos]]
-            result = self.operations[pos](args[0] if len(args) == 1 else args)
+            result = self.operations[pos](args)
             ports = self.outputs[pos]
             if len(ports) == 1:
                 values[ports[0]] = uint32(result)

@@ -2,6 +2,8 @@
 from collections import deque
 from graphlib import CycleError, TopologicalSorter
 
+from .word_ops import I32
+
 OFFSETS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 
 
@@ -134,6 +136,9 @@ class Processor:
 
     def operation(self, pos, key, rotation, prop):
         op = prop.get("op", prop.get("wasm_op"))
+        if op and op.startswith("i32."):
+            operation = I32[op[4:]]
+            return lambda args: operation(*args)
         if op == "source":
             return lambda args: self.tileset.get_properties(self.field[pos][0])["value"]
         if op == "indicator":
@@ -160,6 +165,9 @@ class Processor:
             return call
 
         operations = {
+            "bit_not": lambda args: ~args[0],
+            "mux": lambda args: args[1] if args[2] else args[0],
+            "demux": lambda args: (0, args[0]) if args[1] else (args[0], 0),
             "copy": lambda args: args[0],
             "not": lambda args: not args[0],
             "add": sum, "and": all, "or": any,

@@ -2,6 +2,8 @@
 from functools import lru_cache
 from struct import Struct
 
+from .word_ops import I32
+
 
 @lru_cache(maxsize=1)
 def engine():
@@ -114,6 +116,17 @@ def emit(plan, layout, name, arguments, results):
             address = layout.size
             code.append(f"{layout.allocate(4)} {args[0]} i32.store")
             layout.indicators.append((address, plan.operations[pos]))
+            continue
+        elif op and op.startswith("i32.") and op[4:] in I32:
+            result = " ".join([*args, op])
+        elif op == "bit_not":
+            result = f"{args[0]} i32.const -1 i32.xor"
+        elif op == "mux":
+            result = f"{args[1]} {args[0]} {args[2]} select"
+        elif op == "demux":
+            first, second = plan.outputs[pos]
+            code.append(f"i32.const 0 {args[0]} {args[1]} select local.set {names[first]}")
+            code.append(f"{args[0]} i32.const 0 {args[1]} select local.set {names[second]}")
             continue
         elif op == "copy":
             result = args[0]

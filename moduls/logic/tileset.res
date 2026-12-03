@@ -40,7 +40,22 @@
     ["clock_1", {"label": "Clock (1 tick)", "input": [], "output": [0], "clock": 1}],
     ["memory", {"label": "Memory (data below, write right)", "input": [2, 1], "output": [0], "memory": true}],
     ["memory_sr", {"label": "Set/reset (set above, reset below)", "input": [0, 2], "output": [1], "memory": "set_reset"}],
-    ["add_u32", {"label": "Add (uint32)", "input": [2, 3], "output": [0], "op": "add"}]
+    ["add_u32", {"label": "Add (uint32)", "input": [2, 3], "output": [0], "op": "add"}],
+    ["sub_u32", {"label": "Subtract A - B (A below, B left)", "input": [2, 3], "output": [0], "op": "i32.sub"}],
+    ["mul_u32", {"label": "Multiply A × B (A below, B left)", "input": [2, 3], "output": [0], "op": "i32.mul"}],
+    ["eq_u32", {"label": "Equal A = B (A below, B left)", "input": [2, 3], "output": [0], "op": "i32.eq"}],
+    ["lt_u32", {"label": "Unsigned A < B (A below, B left)", "input": [2, 3], "output": [0], "op": "i32.lt_u"}],
+    ["and_u32", {"label": "Bitwise AND (A below, B left)", "input": [2, 3], "output": [0], "op": "i32.and"}],
+    ["or_u32", {"label": "Bitwise OR (A below, B left)", "input": [2, 3], "output": [0], "op": "i32.or"}],
+    ["xor_u32", {"label": "Bitwise XOR (A below, B left)", "input": [2, 3], "output": [0], "op": "i32.xor"}],
+    ["not_u32", {"label": "Bitwise NOT (input below)", "input": [2], "output": [0], "op": "bit_not"}],
+    ["popcount_u32", {"label": "Count set bits (input below)", "input": [2], "output": [0], "op": "i32.popcnt"}],
+    ["shl_u32", {"label": "Shift left (word below, count left)", "input": [2, 3], "output": [0], "op": "i32.shl"}],
+    ["shr_u32", {"label": "Logical shift right (word below, count left)", "input": [2, 3], "output": [0], "op": "i32.shr_u"}],
+    ["rotl_u32", {"label": "Rotate left (word below, count left)", "input": [2, 3], "output": [0], "op": "i32.rotl"}],
+    ["mux_u32", {"label": "MUX: right selects bottom (0) or left (nonzero)", "input": [2, 3, 1], "output": [0], "op": "mux"}],
+    ["demux_u32", {"label": "DEMUX: right selects top (0) or left (nonzero)", "input": [2, 1], "output": [0, 3], "op": "demux"}],
+    ["delay_1", {"label": "Delay one tick (input below)", "input": [2], "output": [0], "delay": 1}]
   ],
   "groups": [
     {
@@ -96,9 +111,14 @@
         "add_u32"
       ]
     },
+    {"title": "Word arithmetic", "tiles": ["sub_u32", "mul_u32", "eq_u32", "lt_u32"]},
+    {"title": "Bit operations", "tiles": ["and_u32", "or_u32", "xor_u32", "not_u32", "popcount_u32"]},
+    {"title": "Shifts", "tiles": ["shl_u32", "shr_u32", "rotl_u32"]},
+    {"title": "Routing", "tiles": ["mux_u32", "demux_u32"]},
     {
       "title": "Sequential",
       "tiles": [
+        "delay_1",
         "delay_2",
         "clock_1",
         "memory",

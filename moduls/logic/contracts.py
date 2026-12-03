@@ -1,6 +1,7 @@
 """Black-box block checks using real fields and the editor's processing entry point."""
 from functools import lru_cache
 from itertools import product
+from importlib.util import find_spec
 import json
 from pathlib import Path
 
@@ -204,7 +205,57 @@ def add_word(key):
         expect(grid.function_result[1], expected, (key, a, b))
 
 
+# (bottom word, left word, right control, expected output words)
+WORD_CASES = {
+    "sub_u32": [(0, 1, 0, (0xffffffff,)), (9, 4, 0, (5,))],
+    "mul_u32": [(7, 6, 0, (42,)), (0x80000001, 2, 0, (2,))],
+    "eq_u32": [(7, 6, 0, (0,)), (0xffffffff, 0xffffffff, 0, (1,))],
+    "lt_u32": [(0xffffffff, 0, 0, (0,)), (1, 0x80000000, 0, (1,)), (7, 7, 0, (0,))],
+    "and_u32": [(0xac, 0xca, 0, (0x88,))],
+    "or_u32": [(0xac, 0xca, 0, (0xee,))],
+    "xor_u32": [(0xac, 0xca, 0, (0x66,))],
+    "not_u32": [(0x80000001, 0, 0, (0x7ffffffe,))],
+    "popcount_u32": [(0, 0, 0, (0,)), (0xffffffff, 0, 0, (32,)), (0x80000007, 0, 0, (4,))],
+    "shl_u32": [(0x80000003, 33, 0, (6,)), (1, 31, 0, (0x80000000,))],
+    "shr_u32": [(0x80000003, 33, 0, (0x40000001,))],
+    "rotl_u32": [(0x80000003, 33, 0, (7,)), (0x80000003, 32, 0, (0x80000003,))],
+    "mux_u32": [(12, 0xffffffff, 0, (12,)), (12, 0xffffffff, 1, (0xffffffff,))],
+    "demux_u32": [(0xffffffff, 0, 0, (0xffffffff, 0)), (5, 0, 1, (0, 5))],
+    "delay_1": [(0xffffffff, 0, 0, (0,)), (7, 0, 0, (0xffffffff,)), (0, 0, 0, (7,))],
+}
+
+
+def word_block(key):
+    prop = tiles().get_properties(key)
+    # Rotate the entire fixture so pin routing is exercised in all orientations.
+    for backend in ("python", "auto"):
+        for rotation in range(4):
+            grid = ChunkGrid()
+            grid[0, 0] = key, rotation
+
+            def attach(side, tile, base_rotation):
+                grid[SIDES[(side + rotation) % 4]] = tile, (base_rotation + rotation) % 4
+
+            attach(2, "function_in_0", 2)
+            if 3 in prop["input"]:
+                attach(3, "function_in_3", 3)
+            attach(0, "function_out_1", 0)
+            if 3 in prop["output"]:
+                attach(3, "function_out_2", 3)
+            for a, b, selector, expected in WORD_CASES[key]:
+                if 1 in prop["input"]:
+                    attach(1, "input_on" if selector else "input_off", 3)
+                grid.function_input = {0: a, 3: b}
+                errors = []
+                expect(main(grid, tiles(), errors.append, backend), True, (key, errors))
+                if backend == "auto" and find_spec("wasmtime"):
+                    expect(grid._processor.backend, "Wasm", key)
+                observed = tuple(grid.function_result[i] for i in range(1, 1 + len(expected)))
+                expect(observed, expected, (key, backend, rotation, a, b, selector))
+
+
 CHECKS = {
+    **dict.fromkeys(WORD_CASES, word_block),
     "add_u32": add_word,
     "memory_sr": set_reset,
     **dict.fromkeys(GATES, gate),

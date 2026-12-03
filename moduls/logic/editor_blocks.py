@@ -24,7 +24,7 @@ def display_value(key):
         return '-' + format(2**32-value, '04b')
     if key.startswith('display_bin'):
         return format(value, '04b')
-    if key.startswith('display_signed', 'display_bin_signed') and value >= 2**31:
+    if key.startswith(('display_signed', 'display_bin_signed')) and value >= 2**31:
         value -= 2**32
     return str(value)
 

@@ -29,6 +29,31 @@ def display_value(key):
     return str(value)
 
 
+def pixel_image(active=False, glow=False):
+    import pygame as pg
+    surface = pg.Surface((16, 16), pg.SRCALPHA)
+    surface.fill('#18292e')
+    pg.draw.rect(surface, '#6fea96' if active else '#2d4144', (3, 3, 10, 10), border_radius=2)
+    if active:
+        pg.draw.rect(surface, '#b5ffbd', (4, 4, 8, 8), 1, border_radius=2)
+    if glow:
+        pg.draw.rect(surface, '#62776d', (7, 14, 2, 1))
+    return surface
+
+
+def pixel_properties(base, hold):
+    label = 'Pixel: top + left = 1' if not hold else 'Pixel: 16-tick persistence'
+    return {'input': [0, 3], 'output': [2, 1], 'op': 'pixel',
+            'states': (base + '_off', base + '_on'), 'hold': hold, 'label': label}
+
+
+def pixel_base(key):
+    for base in ('pixel', 'pixel_glow'):
+        if key in (base + '_off', base + '_on'):
+            return base + '_off'
+    return None
+
+
 def image(label, ports_in=(), ports_out=(), active=False, side=16, kind='gate'):
     import pygame as pg
     surface = pg.Surface((side, side), pg.SRCALPHA)
@@ -64,9 +89,20 @@ def install(tiles):
             group['tiles'].append(key)
         else:
             tiles.lst_tilekeys_of_groups.remove(key)
-    groups = {name: {'title': name, 'tiles': []} for name in ('Annotations', 'Numeric I/O', 'Extra arithmetic')}
+    groups = {name: {'title': name, 'tiles': []} for name in ('Annotations', 'Numeric I/O', 'Extra arithmetic', 'Displays')}
     tiles.groups.extend(groups.values())
     add('comment', 'T', {'annotation': True, 'input': [], 'output': [], 'label': 'Comment: Ctrl+right click to edit'}, groups['Annotations'], kind='comment')
+    for base, hold in [('pixel', 0), ('pixel_glow', 16)]:
+        prop = pixel_properties(base, hold)
+        states = prop['states']
+        for active, key in enumerate(states):
+            img = pixel_image(bool(active), bool(hold))
+            tiles.add_tile(key, [img] * 4, dict(prop))
+            tiles.state_families[key] = states
+            if active:
+                tiles.lst_tilekeys_of_groups.remove(key)
+            else:
+                groups['Displays']['tiles'].append(key)
     for kind, values in [('digit', range(11)), ('operation', range(1,5)), ('weight', (1,2,4,8))]:
         for value in values:
             states = (f'{kind}_{value}_off', f'{kind}_{value}_on')

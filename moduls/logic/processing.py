@@ -57,6 +57,7 @@ class Processor:
         self.clock = {}
         self.function_inputs = {}
         self.function_results = {}
+        self.pixel_indicators = {}
         self.compile()
         self.native_step = None
         if backend == "auto":
@@ -149,6 +150,24 @@ class Processor:
                 if self.field[pos][0] != key:
                     self.field[pos] = key, rotation
             return indicate
+        if op == "pixel":
+            # The two signals continue independently; only the visual state uses AND.
+            remaining = 0
+            hold = prop["hold"]
+            def indicate_pixel(args):
+                nonlocal remaining
+                if args[0] == 1:
+                    remaining = hold + 1
+                else:
+                    remaining = max(0, remaining - 1)
+                key = prop["states"][remaining > 0]
+                if self.field[pos][0] != key:
+                    self.field[pos] = key, rotation
+            self.pixel_indicators[pos] = indicate_pixel
+            def pixel(args):
+                indicate_pixel([int(args[0] == 1 and args[1] == 1)])
+                return args
+            return pixel
         if op == "word_indicator":
             base = key.partition(':')[0]
             def indicate_word(args):

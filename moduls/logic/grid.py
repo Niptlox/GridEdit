@@ -4,7 +4,7 @@ from .chunk_grid import ChunkGrid
 from .tileset import TileSet
 import pygame as pg
 from .annotations import is_comment, comment_text, rectangles, wrap_text
-from .editor_blocks import key_info, display_base
+from .editor_blocks import key_info, display_base, pixel_base
 
 
 
@@ -20,9 +20,9 @@ class Grid(_Grid):
     def pick(self, pos):
         tile = self.field[pos]
         if tile and not (self.highlighting and self.selection_rect().collidepoint(pos)):
-            if is_comment(tile[0]) or display_base(tile[0]):
+            if is_comment(tile[0]) or display_base(tile[0]) or pixel_base(tile[0]):
                 self.highlighting = None
-                self.app.tools_menu.set_active_tool(('comment' if is_comment(tile[0]) else display_base(tile[0]), tile[1]))
+                self.app.tools_menu.set_active_tool(('comment' if is_comment(tile[0]) else display_base(tile[0]) or pixel_base(tile[0]), tile[1]))
                 return
         super().pick(pos)
 
@@ -138,11 +138,12 @@ class Grid(_Grid):
                 self.click_tile(pos)
                 self.update_display()
                 return
-            if event.button == pg.BUTTON_LEFT and self.active_tile and is_comment(self.active_tile[0]) and self.highlighting:
+            if event.button == pg.BUTTON_LEFT and self.active_tile and (is_comment(self.active_tile[0]) or pixel_base(self.active_tile[0])) and self.highlighting:
                 area = self.selection_rect()
-                # Shift-drag, then click inside the selection to fill it with comment tiles.
+                # Shift-drag, then click inside the selection to fill empty cells.
                 if not mods and area.collidepoint(pos):
-                    self.set_from_dict({(x,y): ('comment',0) for y in range(area.top,area.bottom)
+                    fill = ('comment', 0) if is_comment(self.active_tile[0]) else (pixel_base(self.active_tile[0]), self.active_tile[1])
+                    self.set_from_dict({(x,y): fill for y in range(area.top,area.bottom)
                                         for x in range(area.left,area.right) if self.field[x,y] is None})
                     self.highlighting = None
                     self.update_display()

@@ -112,6 +112,15 @@ def emit(plan, layout, name, arguments, results):
             address = layout.size
             result = f"{layout.allocate(4)} i32.load"
             layout.sources.append((address, plan.operations[pos]))
+        elif op == "pixel":
+            first, second = plan.outputs[pos]
+            code.append(f"{args[0]} local.set {names[first]}")
+            code.append(f"{args[1]} local.set {names[second]}")
+            address = layout.size
+            code.append(f"{layout.allocate(4)} local.get {names[first]} i32.const 1 i32.eq "
+                        f"local.get {names[second]} i32.const 1 i32.eq i32.and i32.store")
+            layout.indicators.append((address, plan.pixel_indicators[pos]))
+            continue
         elif op in ("indicator", "word_indicator"):
             address = layout.size
             code.append(f"{layout.allocate(4)} {args[0]} i32.store")

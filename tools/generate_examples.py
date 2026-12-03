@@ -210,8 +210,22 @@ def counter():
     c.route();c.save('clock-counter-4bit.lg')
 
 
+def matrix():
+    t=TileSet();t.load(str(ROOT/'moduls/logic'));t.path='moduls/logic'
+    c=Circuit(t)
+    c.comment(0,0,9,2,'Матрица 8×8: верх — столбцы, слева — строки')
+    for i in range(8):
+        c.block((i+1,2),'input_on' if i in (1,2,5,6) else 'input_off',2)
+        c.block((0,i+3),'input_on' if i in (1,5) else 'input_off',1)
+        for x in range(8):
+            c.block((x+1,i+3),'pixel_off')
+    c.comment(0,11,9,2,'Ctrl + ПКМ: переключить вход. Пробел: такт. Enter: пуск.')
+    c.save('Матричный экран.lg')
+
+
 if __name__=='__main__':
     for name,op in [('Сумматор','add_u32'),('Вычитатель','absdiff'),('Умножитель','mul_u32'),('Делитель','div_safe')]:arithmetic(name+'.lg',op)
     calculator()
     seven_segment()
     counter()
+    matrix()

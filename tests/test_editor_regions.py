@@ -76,3 +76,36 @@ class EditorRegions(unittest.TestCase):
             incremental = pg.image.tostring(grid.display, "RGB")
             grid.update_display()
             self.assertEqual(incremental, pg.image.tostring(grid.display, "RGB"))
+
+    def test_numeric_and_pixel_sprite_rendering(self):
+        grid = self.grid
+        for x, key in enumerate(('display_dec:0', 'display_signed:4294967295',
+                                 'display_bin:15', 'display_bin_signed:4294967295')):
+            grid.field[x, 0] = key, 0
+        grid.field[0, 1] = 'input_on', 2
+        grid.field[-1, 2] = 'input_on', 1
+        grid.field[0, 2] = 'pixel_off', 0
+        grid.field[1, 2] = 'pixel_off', 0
+        grid.update_display()
+        self.assertTrue(grid.run())
+        grid.refresh_simulation()
+        incremental = pg.image.tostring(grid.display, 'RGB')
+        self.assertEqual(grid.field[0, 2][0], 'pixel_on')
+        self.assertEqual(grid.field[1, 2][0], 'pixel_off')
+        grid.update_display()
+        self.assertEqual(incremental, pg.image.tostring(grid.display, 'RGB'))
+
+    def test_pixel_selection_fill_undo_and_pick(self):
+        grid = self.grid
+        grid.set_tool_tile(('pixel_off', 0))
+        grid.field[2, 2] = 'diod', 0
+        grid.highlighting = [(1, 1), (3, 3)]
+        with patch('pygame.key.get_mods', return_value=0):
+            grid.pg_event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=(20, 20)))
+        self.assertEqual(grid.field[2, 2], ('diod', 0))
+        self.assertEqual(len(grid.field.get_poss_of_tile('pixel_off')), 8)
+        grid.undo()
+        self.assertEqual(len(grid.field.get_poss_of_tile('pixel_off')), 0)
+        grid.field[1, 1] = 'pixel_on', 2
+        grid.pick((1, 1))
+        self.assertEqual(grid.active_tile, ('pixel_off', 2))

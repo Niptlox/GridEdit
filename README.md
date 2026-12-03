@@ -3,7 +3,8 @@ https://sourceforge.net/projects/gridedit/
 **Keyboard shortcuts:** 
 
 
-[space] - advance the circuit by one tick</br>
+[Enter] - run or pause the circuit</br>
+[space] - advance one tick while paused</br>
 [left button] - put a cell</br>
 [right button] - delete cell</br>
 [center button] - move the field</br>
@@ -15,15 +16,29 @@ https://sourceforge.net/projects/gridedit/
 
 ### Sequential blocks
 
-Select a block in the **Sequential** group. Ports below refer to its unrotated orientation. Connect the top output to a lamp and press Space to see each tick.
+Select a block in the **Sequential** group. Ports below refer to its unrotated orientation. Connect the top output to a lamp and press Enter to start or pause.
 
 | Tile property | Behavior |
 | --- | --- |
 | `"delay": 2` | Samples the bottom input every tick. An input seen on tick 1 reaches the output on tick 3. Initially off. |
 | `"clock": 1` | Outputs on, off, on, off starting on the first tick. The number sets the length of each phase in ticks. |
+| `"memory": "set_reset"` | Top sets, bottom resets, right outputs the stored bit. Both inputs off hold the bit. Reset wins when both are on. The result is visible next tick. |
 | `"memory": true` | When the right input is on, stores the bottom input for the next tick. Otherwise holds its value. Initially off. |
 
 Use one of these properties per tile. Ordinary gates and wires propagate within the same tick. Switching an input preserves the simulation state. Changing the layout or reopening the file starts a new simulation.
+
+### Running the clock counter
+
+Open `examples/clock-counter-2bit.lg` with Ctrl+O and press Enter. The upper
+lamp on the right is bit 0 and the lower lamp is bit 1. The clock drives two
+write-enabled memory cells per bit in opposite phases. After startup the
+counter increments every two ticks and wraps from 3 to 0.
+
+The bottom toolbar shows the current tick and interval. Click Run/Pause or
+press Enter to pause and resume from the same state. Space steps once while
+paused. The – and + buttons adjust the interval by 50 ms. Set
+`[simulation] tick_ms = 200` in `settings.ini` for the startup interval.
+The editor advances at most once per rendered frame.
 
 ### Window and palette
 
@@ -50,14 +65,14 @@ python -m unittest discover -s tests -b  # module contracts and runner regressio
 ```
 
 Each directory under `moduls/` containing `tileset.res` or `contracts.py` is
-discovered. Provide `moduls/<name>/contracts.py` with these two exports:
+discovered. To add optional tests, provide `moduls/<name>/contracts.py` with these two exports:
 
 - `block_ids()` reads the actual inventory from the module's registry or
   resources. Include a template once and exercise an instance from its factory.
-- `CHECKS` maps each inventory key to a callable receiving that key. A check
+- `CHECKS` maps a tested inventory key to a callable receiving that key. A check
   constructs a fresh fixture, exercises the real block, and raises an assertion
   on unexpected output. Several block types can share a parameterized check.
-  The inventory check reports missing and obsolete keys.
+  Uncovered blocks, obsolete keys and modules without contracts produce warnings. A failing behavioral check still fails the suite.
 
 For example, a text-processing module can supply this entire contract:
 

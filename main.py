@@ -6,6 +6,7 @@ import pygame as pg
 
 from libs.ColorSchema import ColorSchema
 from libs.CommandHistory import CommandHistory
+from libs.SimulationBar import SimulationBar
 from libs.PgUI import App
 from libs.PgUI.InfoMessage import InfoMessage
 # from libs.ToolsMenu import ToolsMenu
@@ -34,11 +35,13 @@ class GridEditApp(App.App):
         self.tileset = TileSet()
         self.tileset.load("moduls/logic")
         self.color_schema = ColorSchema
+        self.playback = SimulationBar(self, settings.getint("simulation", "tick_ms", fallback=200))
+        height = max(1, self.rect.h - self.playback.height)
         th = self.palette_width()
-        self.info_message = InfoMessage(self.rect.size)
-        self.grid = Grid(self, (th, 0, self.rect.w - th, self.rect.h), self.color_schema, self.tileset,
+        self.info_message = InfoMessage((self.rect.w, height))
+        self.grid = Grid(self, (th, 0, self.rect.w - th, height), self.color_schema, self.tileset,
                          show_message=self.info_message.new, command_history=self.command_history)
-        self.tools_menu = ToolsMenu(self, (0, 0, th, self.rect.h), self.color_schema, self.tileset,
+        self.tools_menu = ToolsMenu(self, (0, 0, th, height), self.color_schema, self.tileset,
                                     on_tool_selected=self.grid.set_tool_tile, columns=self.columns,
                                     show_rotations=self.show_rotations)
         self.ui_elements = [self.grid, self.tools_menu, self.info_message]
@@ -53,17 +56,22 @@ class GridEditApp(App.App):
             if self.window_size != self.rect.size:
                 self.rect.size = self.window_size
                 width = self.palette_width()
-                self.tools_menu.rect.size = width, self.rect.h
-                self.grid.rect.update(width, 0, self.rect.w - width, self.rect.h)
+                height = max(1, self.rect.h - self.playback.height)
+                self.tools_menu.rect.size = width, height
+                self.grid.rect.update(width, 0, self.rect.w - width, height)
                 self.grid.update_display()
                 self.tools_menu.update_display()
-                self.info_message.screen_size = self.window_size
+                self.info_message.screen_size = self.rect.w, height
                 self.info_message.update_rect()
+            return
+        if self.playback.pg_event(event):
             return
         [el.pg_event(event) for el in self.ui_elements]
 
     def update(self):
+        self.playback.advance(pg.time.get_ticks())
         [el.draw(self.screen) for el in self.ui_elements]
+        self.playback.draw(self.screen)
         pg.display.flip()
 
 

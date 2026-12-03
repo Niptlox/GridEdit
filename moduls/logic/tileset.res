@@ -242,7 +242,8 @@
     ],
     ["delay_2", {"label": "Delay (2 ticks)", "input": [2], "output": [0], "delay": 2}],
     ["clock_1", {"label": "Clock (1 tick)", "input": [], "output": [0], "clock": 1}],
-    ["memory", {"label": "Memory (data below, write right)", "input": [2, 1], "output": [0], "memory": true}]
+    ["memory", {"label": "Memory (data below, write right)", "input": [2, 1], "output": [0], "memory": true}],
+    ["memory_sr", {"label": "Set/reset (set above, reset below)", "input": [0, 2], "output": [1], "memory": "set_reset"}]
   ],
   "groups": [
     {
@@ -270,7 +271,7 @@
       "title": "Data bus",
       "tiles": ["packer3to1", "unpacker1to3"]
     },
-    {"title": "Sequential", "tiles": ["delay_2", "clock_1", "memory"]},
+    {"title": "Sequential", "tiles": ["delay_2", "clock_1", "memory", "memory_sr"]},
     {
       "title": "Functions",
       "tiles": []

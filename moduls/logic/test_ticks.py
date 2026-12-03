@@ -1,3 +1,4 @@
+from pathlib import Path
 import pickle
 import unittest
 
@@ -58,6 +59,16 @@ class TickTests(unittest.TestCase):
         self.place(1, 0, "lamp_off", 3)
         self.assertFalse(self.tick((0, -1)))
         self.assertEqual(self.grid[1, 0][0], "lamp_on")
+
+    def test_clock_counter_example(self):
+        example = Path(__file__).resolve().parents[2] / "examples" / "clock-counter-2bit.lg"
+        with example.open("rb") as stream:
+            circuit = pickle.load(stream)
+        self.grid, self.tiles = circuit["field"], circuit["tileset"]
+        for tick in range(1, 19):
+            low = self.tick((9, 2))
+            high = self.grid[9, 6][0] == "lamp_on"
+            self.assertEqual(2 * high + low, max(0, tick // 2 - 1) % 4, f"tick {tick}")
 
     def test_feedback_through_delay(self):
         self.place(0, 0, "delay_2")

@@ -228,10 +228,7 @@ class Grid:
             self.update_display()
 
     def run(self):
-        print("Start processing...")
-        logger.error("Start processing...")
-        processing.main(self.field, self.tileset, self.show_message)
-        logger.error("Fin processing")
+        return processing.main(self.field, self.tileset, self.show_message)
 
     def update_display(self):
         self.display = self.get_current_surface()

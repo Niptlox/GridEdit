@@ -178,7 +178,21 @@ def sequential(key):
         expect(lit(grid, 0), value, (key, f"tick {tick + 1}"))
 
 
+def set_reset(key):
+    grid = ChunkGrid()
+    grid[0, 0] = key, 0
+    probe(grid, 1)
+    # A stored value is visible on the following tick.
+    for write, reset, expected in [(1, 0, 0), (0, 0, 1), (0, 1, 1), (0, 0, 0),
+                                   (1, 0, 0), (1, 1, 1), (0, 0, 0)]:
+        source(grid, 0, write)
+        source(grid, 2, reset)
+        step(grid)
+        expect(lit(grid, 1), expected, (key, write, reset))
+
+
 CHECKS = {
+    "memory_sr": set_reset,
     **dict.fromkeys(GATES, gate),
     **dict.fromkeys(CHANNELS, wire),
     **dict.fromkeys(("input_off", "input_on", "lamp_on", "lamp_off"), io_block),

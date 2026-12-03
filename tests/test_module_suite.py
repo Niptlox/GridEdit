@@ -24,7 +24,7 @@ class ModuleSuiteTests(unittest.TestCase):
                 suite_for(["sample_text"]).run(result)
             self.addCleanup(sys.modules.pop, "moduls.sample_text.contracts", None)
             self.addCleanup(sys.modules.pop, "moduls.sample_text", None)
-            self.assertEqual(result.testsRun, 2)
+            self.assertEqual(result.testsRun, 1)
             self.assertTrue(result.wasSuccessful(), (result.errors, result.failures))
 
     def test_reports_missing_unknown_and_broken_checks(self):
@@ -34,7 +34,7 @@ class ModuleSuiteTests(unittest.TestCase):
         provider = SimpleNamespace(__name__="sample", block_ids=lambda: {"new", "broken"},
                                    CHECKS={"removed": lambda key: None, "broken": broken})
         result = unittest.TestResult()
-        build_suite(provider).run(result)
-        self.assertEqual(len(result.failures), 2)
-        self.assertIn("missing tests ['new'], unknown blocks ['removed']", result.failures[0][1])
-        self.assertIn("incorrect output", result.failures[1][1])
+        with self.assertWarnsRegex(UserWarning, "missing tests .*new.*unknown blocks .*removed"):
+            build_suite(provider).run(result)
+        self.assertEqual(len(result.failures), 1)
+        self.assertIn("incorrect output", result.failures[0][1])

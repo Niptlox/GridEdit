@@ -26,6 +26,7 @@ class Processor:
         self.revision = field.revision
         self.tick = 0
         self.state = {}
+        self.reset_cells = set()
         self.children = {}
         self.inputs = {}
         self.outputs = {}
@@ -87,6 +88,8 @@ class Processor:
                     raise ValueError("delay must be a positive tick count")
                 self.state[pos] = deque([False] * ticks, maxlen=ticks)
             elif prop.get("memory"):
+                if prop["memory"] == "set_reset":
+                    self.reset_cells.add(pos)
                 self.state[pos] = deque([False], maxlen=1)
             elif "clock" in prop:
                 period = prop["clock"]
@@ -145,7 +148,12 @@ class Processor:
                     values[port] = parts[i] if i < len(parts) else False
         for pos, history in self.state.items():
             inputs = self.inputs[pos]
-            if len(inputs) == 1 or signal(values, inputs[1]):
+            if pos in self.reset_cells:
+                if signal(values, inputs[1]):
+                    history.append(False)
+                elif signal(values, inputs[0]):
+                    history.append(True)
+            elif len(inputs) == 1 or signal(values, inputs[1]):
                 history.append(signal(values, inputs[0]))
         self.tick += 1
 
@@ -158,5 +166,7 @@ def main(tile_grid, tileset, log=print):
         processor.function_inputs = tile_grid.function_input
         processor.function_results = tile_grid.function_result
         processor.run()
+        return True
     except Exception as exc:
         log(f"Processing error: {exc}")
+        return False

@@ -5,7 +5,7 @@ from moduls.logic.tileset import TileSet
 
 class ToolsMenu:
     def __init__(self, app, rect, color_schema=ColorSchema, tileset: TileSet = None, on_tool_selected=None,
-                 vertical=True):
+                 vertical=True, columns=4, show_rotations=True):
         self.app = app
         self.rect = pg.Rect(rect)
         self.display = pg.Surface(self.rect.size)
@@ -13,6 +13,8 @@ class ToolsMenu:
         self.tileset = tileset
         self.on_tool_selected = on_tool_selected
         self.vertical = vertical
+        self.columns = columns
+        self.show_rotations = show_rotations
 
         self.active_cell = None
         self.tiles_start_pos = (10, 10)
@@ -49,44 +51,42 @@ class ToolsMenu:
         self.tools_rect = []
         surface = pg.Surface(self.rect.size)
         surface.fill(self.color_schema.toolsmenu_bg_color)
-        tiles = self.tileset.get_tiles()
+        margin = min(10, self.rect.w // 8)
+        available = max(1, self.rect.w - 2 * margin)
+        columns = min(self.columns, max(1, (available + 4) // 20))
+        gap = min(self.tiles_space_x, max(0, (available - columns * 16) // columns))
+        side = min(self.tile_side, max(1, (available - (columns - 1) * gap) // columns))
+        rotations = range(4) if self.show_rotations else range(1)
+        toolbar = self.color_schema.additional_tools_height if self.additional_tools else 0
         groups = self.tileset.groups
-        y = self.tiles_start_pos[1]
-        start_x = self.tiles_start_pos[0]
-        print(self.scroll_active, self.scroll, -self.max_height)
-        if self.scroll_active:
-            start_x += self.scroll[0]
-            y += self.scroll[1]
-        i = 0
-        if self.additional_tools:
-            y += self.color_schema.additional_tools_height
+        header = 22 + self.tiles_space_y
+        height = toolbar + 2 * margin
         for group in groups:
-            x = start_x
-            name, tile_keys = group["title"], group["tiles"]
-            # for i in range(len(tiles)):
-            text = self.color_schema.tools_menu_font_1.render(name, True, self.color_schema.tools_menu_font_1_color)
-            surface.blit(text, (x, y + 5))
-            y += 22 + self.tiles_space_y
-            for tile_key in tile_keys:
-                x = self.tiles_start_pos[0]
-                for r in range(4):
-                    key_r = (tile_key, r)
-                    tile = self.tileset.get_tile(key_r)
-                    if key_r == self.active_cell:
-                        pg.draw.rect(surface, self.color_schema.toolsmenu_active_cell_color,
-                                     [x - 1, y - 1, self.tile_side + 2, self.tile_side + 2])
-
-                    surface.blit(pg.transform.scale(tile[0], (self.tile_side, self.tile_side)), (x, y))
-                    self.tools_rect.append((pg.Rect(x, y, self.tile_side, self.tile_side), key_r))
-                    x += self.tile_side + self.tiles_space_x
-                y += self.tile_side + self.tiles_space_y
-                i += 1
-        if y + 10 > self.rect.h + self.scroll[1]:
-            self.max_height = y
-            self.scroll_active = True
-        else:
-            self.scroll_active = False
-            self.scroll = [0, 0]
+            count = len(group["tiles"]) * len(rotations)
+            height += header + ((count + columns - 1) // columns) * (side + self.tiles_space_y)
+        self.max_height = max(0, height - self.rect.h)
+        self.scroll[1] = max(-self.max_height, min(0, self.scroll[1]))
+        y = toolbar + margin + self.scroll[1]
+        for group in groups:
+            text = self.color_schema.tools_menu_font_1.render(group["title"], True, self.color_schema.tools_menu_font_1_color)
+            surface.blit(text, (margin, y + 5))
+            y += header
+            index = 0
+            for key in group["tiles"]:
+                for rotation in rotations:
+                    tile = (key, rotation)
+                    if not self.show_rotations and self.active_cell and self.active_cell[0] == key:
+                        tile = self.active_cell
+                    row, col = divmod(index, columns)
+                    rect = pg.Rect(margin + col * (side + gap), y + row * (side + self.tiles_space_y), side, side)
+                    index += 1
+                    if rect.bottom <= toolbar or rect.top >= self.rect.h:
+                        continue
+                    if tile == self.active_cell:
+                        pg.draw.rect(surface, self.color_schema.toolsmenu_active_cell_color, rect.inflate(2, 2))
+                    surface.blit(pg.transform.scale(self.tileset.get_tile_image(tile), rect.size), rect)
+                    self.tools_rect.append((rect, tile))
+            y += ((index + columns - 1) // columns) * (side + self.tiles_space_y)
         if self.additional_tools:
             pg.draw.rect(surface, self.color_schema.additional_tools_bg_color,
                          (0, 0, self.rect.w, self.color_schema.additional_tools_height))
@@ -107,6 +107,8 @@ class ToolsMenu:
 
     def mouse_pos2cell(self, mpos):
         mx, my = mpos[0] - self.rect.x, mpos[1] - self.rect.y
+        if self.additional_tools and my < self.color_schema.additional_tools_height:
+            return None
         for tool in self.tools_rect:
             if tool[0].collidepoint((mx, my)):
                 return tool[1]
@@ -119,45 +121,31 @@ class ToolsMenu:
         if f:
             self.update_display()
             return True
-        if event.type == pg.MOUSEBUTTONDOWN:
-            if event.button == pg.BUTTON_LEFT:
-                kmod = pg.key.get_mods()
-
-                if self.rect.collidepoint(event.pos):
-                    if kmod & pg.KMOD_LCTRL:
-                        tile = self.mouse_pos2cell(event.pos)
-                        tool_click = self.tileset.get_properties(tile[0]).get("tool_click")
-                        if tool_click:
-                            tool_click()
-                    else:
-                        self.set_active_tool(self.mouse_pos2cell(event.pos))
-
-            keyboard_mods = pg.key.get_mods()
-            # print(1, self.active_cell)
-            if self.active_cell:
-                if event.button == pg.BUTTON_WHEELUP and keyboard_mods & pg.KMOD_LALT:
-                    self.active_cell = self.active_cell[0], (self.active_cell[1] + 1) % 4
-                elif event.button == pg.BUTTON_WHEELDOWN and keyboard_mods & pg.KMOD_LALT:
-                    self.active_cell = self.active_cell[0], (self.active_cell[1] - 1) % 4
-                elif event.button == pg.BUTTON_WHEELUP and keyboard_mods & pg.KMOD_LSHIFT:
-                    num = (self.tileset.lst_tilekeys_of_groups.index(self.active_cell[0]) - 1) % len(
-                        self.tileset.lst_tilekeys_of_groups)
-                    self.active_cell = self.tileset.lst_tilekeys_of_groups[num], self.active_cell[1]
-                elif event.button == pg.BUTTON_WHEELDOWN and keyboard_mods & pg.KMOD_LSHIFT:
-                    num = (self.tileset.lst_tilekeys_of_groups.index(self.active_cell[0]) + 1) % len(
-                        self.tileset.lst_tilekeys_of_groups)
-                    self.active_cell = self.tileset.lst_tilekeys_of_groups[num], self.active_cell[1]
-                self.set_active_tool(self.active_cell)
-            if self.scroll_active and self.rect.collidepoint(event.pos):
-                if event.button == pg.BUTTON_WHEELUP:
-                    self.scroll[1] = min(self.scroll[1] + self.color_schema.toolsmenu_vscroll_step, 0)
-                    self.update_display()
-                elif event.button == pg.BUTTON_WHEELDOWN:
-                    if self.color_schema.toolsmenu_vscroll_step > -self.max_height * 2 + self.rect.h:
-                        self.scroll[1] -= self.color_schema.toolsmenu_vscroll_step
-
-                    print(self.scroll, self.max_height, self.rect.h, -self.max_height + self.rect.h)
-                    self.update_display()
+        if event.type != pg.MOUSEBUTTONDOWN:
+            return
+        over_menu = self.rect.collidepoint(event.pos)
+        mods = pg.key.get_mods()
+        if event.button == pg.BUTTON_LEFT and over_menu:
+            tile = self.mouse_pos2cell(event.pos)
+            if tile:
+                self.set_active_tool(tile)
+            return
+        if event.button not in (pg.BUTTON_WHEELUP, pg.BUTTON_WHEELDOWN):
+            return
+        step = 1 if event.button == pg.BUTTON_WHEELUP else -1
+        if self.active_cell:
+            key, rotation = self.active_cell
+            compact_rotate = not self.show_rotations and self.app.grid.rect.collidepoint(event.pos)
+            if mods & pg.KMOD_ALT or (compact_rotate and not mods & (pg.KMOD_CTRL | pg.KMOD_SHIFT)):
+                self.set_active_tool((key, (rotation + step) % 4))
+                return
+            if mods & pg.KMOD_SHIFT:
+                keys = self.tileset.lst_tilekeys_of_groups
+                self.set_active_tool((keys[(keys.index(key) - step) % len(keys)], rotation))
+                return
+        if over_menu:
+            self.scroll[1] += step * self.color_schema.toolsmenu_vscroll_step
+            self.update_display()
 
     def update_display(self):
         self.display = self.get_current_surface()

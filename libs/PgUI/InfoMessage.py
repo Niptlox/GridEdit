@@ -30,7 +30,8 @@ class InfoMessage:
         if self.align == "bottom_center":
             self.rect = pg.Rect(((self.screen_size[0] - self.width) // 2, self.screen_size[1] - self.height - 20),
                                 (self.width, self.height))
-        self.surface = pg.Surface(self.rect.size).convert_alpha()
+        if self.surface.get_size() != self.rect.size:
+            self.surface = pg.Surface(self.rect.size).convert_alpha()
 
     def new(self, text, show_sec=DEFAULT_SHOW_TIME):
         text_msg = self.textfont.render(text, True, "#FDE047")

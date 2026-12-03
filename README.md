@@ -24,3 +24,17 @@ Select a block in the **Sequential** group. Ports below refer to its unrotated o
 | `"memory": true` | When the right input is on, stores the bottom input for the next tick. Otherwise holds its value. Initially off. |
 
 Use one of these properties per tile. Ordinary gates and wires propagate within the same tick. Switching an input preserves the simulation state. Changing the layout or reopening the file starts a new simulation.
+
+### Window and palette
+
+Drag the window border or maximize the window to resize the editor. Edit
+`settings.ini` next to `main.py` (next to GridEdit.exe for a packaged build)
+and restart GridEdit to apply changes.
+
+- `columns = 8` sets the preferred number of tiles per row within each group.
+  Use `4` for four columns. Narrow windows reduce the tile size and then wrap the row.
+- `show_rotations = no` shows one entry per block. Select it, then turn the mouse
+  wheel over the grid to rotate the block before placing it. The selected
+  palette icon shows its orientation. Over the palette, the wheel scrolls.
+- `show_rotations = yes` lists all four orientations. Alt + wheel rotates the
+  selection in either mode. Ctrl + wheel zooms the grid.

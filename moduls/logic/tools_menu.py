@@ -6,8 +6,10 @@ from .tileset import TileSet
 
 
 class ToolsMenu(_ToolsMenu):
-    def __init__(self, app, rect, color_schema=ColorSchema, tileset: TileSet = None, on_tool_selected=None):
-        super(ToolsMenu, self).__init__(app, rect, color_schema, tileset, on_tool_selected)
+    def __init__(self, app, rect, color_schema=ColorSchema, tileset: TileSet = None, on_tool_selected=None,
+                 columns=4, show_rotations=True):
+        super(ToolsMenu, self).__init__(app, rect, color_schema, tileset, on_tool_selected,
+                                         columns=columns, show_rotations=show_rotations)
         self.additional_tools["magic_line"] = Button(self.switch_magic_line, (0, 0, 25, 25),
                                                      open_ui_image("magic_line.png"))
         self.additional_tools["add_function"] = Button(self.add_function, (0, 0, 25, 25),
@@ -34,6 +36,8 @@ class ToolsMenu(_ToolsMenu):
         kmod = pg.key.get_mods()
         if event.type == pg.MOUSEBUTTONDOWN and event.button == pg.BUTTON_LEFT and self.rect.collidepoint(event.pos) and kmod & pg.KMOD_LCTRL:
             tile = self.mouse_pos2cell(event.pos)
+            if tile is None:
+                return
             prop = self.tileset.get_properties(tile[0])
             if prop.get("is_function"):
                 self.app.grid.open_function(prop)

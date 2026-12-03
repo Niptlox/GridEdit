@@ -1,6 +1,5 @@
 import pickle
 import logging
-from collections.abc import Iterable
 from collections import defaultdict
 
 from libs.UClass.UClass import UClass
@@ -21,31 +20,52 @@ class ChunkGrid(UClass):
         self.chunk_size = chunk_size
         self.chunks_field = {}
         self.store_tile_locations = store_tile_locations
-        self.tile_locations = defaultdict(list)
+        self.tile_locations = defaultdict(dict)
         self.default_item = default_item
         self.title = title
 
     def __getitem__(self, item):
-        if isinstance(item, Iterable):
-            item = list(item)
-            if len(item) == 2:
-                return self.chunk(self.xy2chunk_pos(item))[item[1] % self.chunk_size][item[0] % self.chunk_size]
-        logger.error(f"Error Grid.get_item({item})")
+        x, y = item
+        size = self.chunk_size
+        chunk = self.chunks_field.get((x // size, y // size))
+        return self.default_item() if chunk is None else chunk[y % size][x % size]
 
     def __setitem__(self, key, value):
-        print(f"__set({self.title})__", key, value)
-        if isinstance(key, Iterable):
-            item = pos = tuple(key)
-            if self.store_tile_locations:
-                last_tile = self[pos]
-                if last_tile is not None:
-                    self.tile_locations[last_tile].remove(pos)
-                if value is not None:
-                    self.tile_locations[value].append(pos)
-            if len(item) == 2:
-                self.chunk(self.xy2chunk_pos(item))[item[1] % self.chunk_size][item[0] % self.chunk_size] = value
+        x, y = pos = tuple(key)
+        if self.store_tile_locations:
+            old = self[pos]
+            if old == value:
                 return
-        logger.error(f"Error Grid.set_item({key}, {value})")
+            if old is not None:
+                del self.tile_locations[old][pos]
+            if value is not None:
+                self.tile_locations[value][pos] = None
+        size = self.chunk_size
+        self.chunk((x // size, y // size))[y % size][x % size] = value
+
+    def items_in(self, left, top, width, height):
+        """Visit occupied cells in a half-open rectangle, skipping absent chunks."""
+        if width <= 0 or height <= 0:
+            return
+        size = self.chunk_size
+        right, bottom = left + width, top + height
+        xs = range(left // size, (right - 1) // size + 1)
+        ys = range(top // size, (bottom - 1) // size + 1)
+        if len(xs) * len(ys) <= len(self.chunks_field):
+            keys = ((x, y) for y in ys for x in xs)
+        else:
+            keys = ((x, y) for x, y in self.chunks_field if x in xs and y in ys)
+        for cx, cy in keys:
+            chunk = self.chunks_field.get((cx, cy))
+            if chunk is None:
+                continue
+            ox, oy = cx * size, cy * size
+            for y in range(max(top, oy), min(bottom, oy + size)):
+                row = chunk[y - oy]
+                for x in range(max(left, ox), min(right, ox + size)):
+                    tile = row[x - ox]
+                    if tile is not None:
+                        yield (x, y), tile
 
     def chunk(self, chunk_pos, default=True):
         chunk = self.chunks_field.get(chunk_pos)
@@ -61,7 +81,8 @@ class ChunkGrid(UClass):
     def copy(self):
         obj = self.__class__(self.chunk_size, self.store_tile_locations)
         obj.chunks_field = dict(self.chunks_field)
-        obj.tile_locations = type(self.tile_locations)(self.tile_locations)
+        obj.tile_locations = defaultdict(dict, {tile: positions.copy()
+                                                for tile, positions in self.tile_locations.items()})
         return obj
 
     def pass_chunk(self):
@@ -72,16 +93,21 @@ class ChunkGrid(UClass):
 
     def clear(self):
         self.chunks_field = {}
-        self.tile_locations = defaultdict(list)
+        self.tile_locations = defaultdict(dict)
 
     def __setstate__(self, state):
         if "default_item" not in state:
             # Это костыль надо искать место где удаляеться или теряется default_item
             self.default_item = lambda: None
         self.__dict__.update(state)
+        self.tile_locations = defaultdict(dict, {tile: dict.fromkeys(positions)
+                                                for tile, positions in self.tile_locations.items()})
 
     def __getstate__(self):
         state = self.__dict__.copy()
+        # Keep the existing .lg index format for readers using list-based locations.
+        state["tile_locations"] = defaultdict(list, {tile: list(positions)
+                                                     for tile, positions in self.tile_locations.items()})
         if "default_item" in state:
             del state['default_item']
         return state

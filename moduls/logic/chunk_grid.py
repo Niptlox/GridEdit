@@ -16,6 +16,8 @@ class ChunkGrid(_ChunkGrid):
         if value == old:
             return
         super().__setitem__(pos, value)
+        if getattr(self, "_view_changes", None) is not None:
+            self._view_changes.add(pos)
         if old and value and old[1] == value[1]:
             states = getattr(self, "_state_families", {}).get(old[0], ())
             if value[0] in states:
@@ -34,6 +36,7 @@ class ChunkGrid(_ChunkGrid):
 
     def __getstate__(self):
         state = super().__getstate__()
+        state.pop("_view_changes", None)
         state.pop("_processor", None)
         state.pop("_state_families", None)
         return state

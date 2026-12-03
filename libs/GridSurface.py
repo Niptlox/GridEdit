@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+from math import floor, ceil
 import pickle
 import tkinter.filedialog as fd
 import pygame as pg
@@ -33,6 +35,12 @@ def get_caption():
     return CAPTION
 
 
+@dataclass
+class Region:
+    size: tuple
+    tiles: dict  # Occupied cells relative to the upper-left corner.
+
+
 @wrap_cls
 class Grid:
     def __init__(self, app, rect, color_schema=ColorSchema, tileset: TileSet = None, show_message=print,
@@ -51,9 +59,15 @@ class Grid:
         self.scroll_step = 1
         self.zoom_step = 0.25
         self.zoom_min = 0.5
-        self.mouse_grab_field = None
         self.highlighting = None  # (pos1, pos2)
-        self.copy_buffer = []
+        self.copy_buffer = None
+        self.stamp_anchor = None
+        self.middle_start = None
+        self.panning = False
+        self.sprites = {}
+        self.tint = None
+        self.changes = set()
+        self.overlay_font = pg.font.Font(None, 21)
         self.update_display()
         self.history = []
         self.history_iter = -1  # last index( -1, -2, -3...)
@@ -81,26 +95,50 @@ class Grid:
         r = self.zoom_scale * 2.1
         pos = self.scroll[0] * _tile_side + 1, self.scroll[1] * _tile_side + 1
         pg.draw.circle(surface, "red", pos, radius=r, width=1)
-        # scroll_tile = self.scroll[0] // self.tile_side, self.scroll[1] // self.tile_side
-        for ix in range(-1, int(self.rect.w // _tile_side) + 2):
-            for iy in range(-1, int(self.rect.h // _tile_side) + 2):
-                tile_pos = pg.Vector2(int_list((ix - self.scroll[0], iy - self.scroll[1])))
-                tile = self.field[int_list(tile_pos)]
-                # if ix == 0:
-                #      print((ix, iy), tile_pos, int_list(tile_pos), "s", self.scroll, tile, line_offset_y)
-                if tile is not None:
-                    img = self.tileset.get_tile_image(tile, scale=self.zoom_scale)
-                    # pos = ix * _tile_side + line_offset_x, iy * _tile_side + line_offset_y
-                    pos = (pg.Vector2(self.scroll) + tile_pos) * _tile_side
-                    surface.blit(img, pos)
-        self.draw_line(surface)
-        if self.highlighting:
-            hl_p1 = (pg.Vector2(self.scroll) + self.highlighting[0]) * _tile_side
-            hl_p2 = (pg.Vector2(self.scroll) + self.highlighting[1]) * _tile_side
-            minx, miny, maxx, maxy = min(hl_p1[0], hl_p2[0]), min(hl_p1[1], hl_p2[1]), \
-                max(hl_p1[0], hl_p2[0]), max(hl_p1[1], hl_p2[1])
-            pg.draw.rect(surface, self.color_schema.highlighting_color, (minx, miny, maxx - minx, maxy - miny), 2)
+        self.background = surface.copy()
+        self.sprites.clear()
+        left, top = floor(-self.scroll[0]), floor(-self.scroll[1])
+        width = ceil(self.rect.w / _tile_side) + 1
+        height = ceil(self.rect.h / _tile_side) + 1
+        for pos, tile in self.field.items_in(left, top, width, height):
+            surface.blit(self.sprite(tile), self.cell_origin(pos))
         return surface
+
+    def sprite(self, tile):
+        if tile not in self.sprites:
+            self.sprites[tile] = self.tileset.get_tile_image(tile, scale=self.zoom_scale)
+        return self.sprites[tile]
+
+    def cell_origin(self, pos):
+        side = self.tile_side * self.zoom_scale
+        return int((self.scroll[0] + pos[0]) * side), int((self.scroll[1] + pos[1]) * side)
+
+    def refresh_simulation(self):
+        side = int(self.tile_side * self.zoom_scale)
+        bounds = self.display.get_rect()
+        for pos in self.changes:
+            rect = pg.Rect(self.cell_origin(pos), (side, side))
+            if bounds.colliderect(rect):
+                self.display.blit(self.background, rect, rect)
+                tile = self.field[pos]
+                if tile is not None:
+                    self.display.blit(self.sprite(tile), rect)
+        self.changes.clear()
+
+    def selection_rect(self):
+        (x, y), (xx, yy) = self.highlighting
+        return pg.Rect(min(x, xx), min(y, yy), abs(x - xx) + 1, abs(y - yy) + 1)
+
+    def pick(self, pos):
+        if self.highlighting and self.selection_rect().collidepoint(pos):
+            rect = self.selection_rect()
+            self.copy_highlight()
+            self.app.tools_menu.set_active_tool(None)
+            self.stamp_anchor = pos[0] - rect.x, pos[1] - rect.y
+            self.highlighting = None
+        elif self.field[pos] is not None:
+            self.highlighting = None
+            self.app.tools_menu.set_active_tool(self.field[pos])
 
     def set_num_of_active_tile(self, num):
         if num is not None:
@@ -108,8 +146,8 @@ class Grid:
 
     def set_tool_tile(self, tile):
         # self.command_history()
-        if tile is not None:
-            self.active_tile = tile
+        self.active_tile = tile
+        self.stamp_anchor = None
 
     def mouse_pos2tile(self, mpos):
         _tile_side = self.tile_side * self.zoom_scale
@@ -122,8 +160,8 @@ class Grid:
             bb = pg.Vector2(self.rect.size) / self.tile_side / self.zoom_scale - \
                  pg.Vector2(self.rect.size) / self.tile_side / (self.zoom_scale + add_zoom)
             self.zoom_scale += add_zoom
-            self.scroll[0] -= bb.x / (self.rect.w / (mpos[0] - self.rect.x))
-            self.scroll[1] -= bb.y / (self.rect.h / (mpos[1] - self.rect.y))
+            self.scroll[0] -= bb.x * (mpos[0] - self.rect.x) / self.rect.w
+            self.scroll[1] -= bb.y * (mpos[1] - self.rect.y) / self.rect.h
 
     def click_tile(self, pos):
         tile_key, direction = self.field[pos]
@@ -135,6 +173,8 @@ class Grid:
 
     @ch.wrap_self
     def set_tile(self, pos, tile, save_history=True):
+        if self.field[pos] == tile:
+            return
         if save_history:
             self.add_action_history({"type": "replace", "pos": pos, "old": self.field[pos], "new": tile})
         self.field[pos] = tile
@@ -145,56 +185,69 @@ class Grid:
             if self.rect.collidepoint(event.pos):
                 tile_pos = self.mouse_pos2tile(event.pos)
                 if event.button == pg.BUTTON_LEFT:
-                    logger.debug(tile_pos, self.active_tile)
                     self.highlighting = None
-                    if keyboard_mods & pg.KMOD_LSHIFT:
-                        self.highlighting = [tile_pos, (tile_pos[0] + 1, tile_pos[1] + 1)]
-                    elif keyboard_mods & pg.KMOD_LCTRL:
+                    if keyboard_mods & pg.KMOD_SHIFT:
+                        self.highlighting = [tile_pos, tile_pos]
+                        self.stamp_anchor = None
+                    elif keyboard_mods & pg.KMOD_CTRL:
                         self.line = [tile_pos, tile_pos]
                         # elif keyboard_mods & pg.KMOD_LALT and self.field[tile_pos]:
                     #     self.set_tile(tile_pos, (self.field[tile_pos][0], (self.field[tile_pos][1] + 1) % 4))
-                    else:
+                    elif self.stamp_anchor is not None:
+                        self.paste(self.stamp_origin(tile_pos), self.copy_buffer)
+                    elif self.active_tile is not None:
                         self.set_tile(tile_pos, self.active_tile)
+                elif event.button == pg.BUTTON_MIDDLE:
+                    self.middle_start = event.pos
+                    self.panning = False
+                    return
                 elif event.button == pg.BUTTON_RIGHT:
-                    logger.debug(tile_pos, None)
                     if keyboard_mods & pg.KMOD_LALT and self.field[tile_pos]:
                         self.set_tile(tile_pos, (self.field[tile_pos][0], (self.field[tile_pos][1] - 1) % 4))
-                    elif keyboard_mods & pg.KMOD_LCTRL and self.field[tile_pos]:
+                    elif keyboard_mods & pg.KMOD_CTRL and self.field[tile_pos]:
                         self.click_tile(tile_pos)
                     else:
                         self.set_tile(tile_pos, None)
-                elif event.button == pg.BUTTON_WHEELUP and keyboard_mods & pg.KMOD_LCTRL:
+                elif event.button == pg.BUTTON_WHEELUP and keyboard_mods & pg.KMOD_CTRL:
                     self.add_zoom_at_pos(self.zoom_step, event.pos)
-                elif event.button == pg.BUTTON_WHEELDOWN and keyboard_mods & pg.KMOD_LCTRL:
+                elif event.button == pg.BUTTON_WHEELDOWN and keyboard_mods & pg.KMOD_CTRL:
                     self.add_zoom_at_pos(-self.zoom_step, event.pos)
                 self.update_display()
         elif event.type == pg.MOUSEMOTION:
             if self.highlighting and event.buttons[0]:
                 tile_pos = self.mouse_pos2tile(event.pos)
-                self.highlighting[1] = (tile_pos[0] + 1, tile_pos[1] + 1)
-                self.update_display()
+                self.highlighting[1] = tile_pos
             elif self.line:
                 self.line[1] = self.mouse_pos2tile(event.pos)
-                self.update_display()
 
-            if event.buttons[1] and self.rect.collidepoint(event.pos):
-                self.scroll[0] += event.rel[0] / (self.tile_side * self.zoom_scale)
-                self.scroll[1] += event.rel[1] / (self.tile_side * self.zoom_scale)
-                self.update_display()
+            if event.buttons[1] and self.middle_start is not None:
+                delta = pg.Vector2(event.pos) - self.middle_start
+                if self.panning or delta.length_squared() >= 16:
+                    movement = event.rel if self.panning else delta
+                    self.panning = True
+                    side = self.tile_side * self.zoom_scale
+                    self.scroll[0] += movement[0] / side
+                    self.scroll[1] += movement[1] / side
+                    self.update_display()
         elif event.type == pg.MOUSEBUTTONUP:
+            if event.button == pg.BUTTON_MIDDLE and self.middle_start is not None:
+                if not self.panning and self.rect.collidepoint(event.pos):
+                    self.pick(self.mouse_pos2tile(event.pos))
+                self.middle_start = None
             if event.button == pg.BUTTON_LEFT and self.line:
                 self.set_line()
                 self.line = None
         if event.type == pg.KEYDOWN:
-            if keyboard_mods & pg.KMOD_LCTRL:
+            keyboard_mods = event.mod
+            if keyboard_mods & pg.KMOD_CTRL:
                 if event.key == pg.K_c:
                     self.copy_highlight()
                 elif event.key == pg.K_x:
                     self.copy_highlight(dell=True)
-                elif event.key == pg.K_v:
+                elif event.key == pg.K_v and self.rect.collidepoint(pg.mouse.get_pos()):
                     tile_pos = self.mouse_pos2tile(pg.mouse.get_pos())
                     self.paste(tile_pos, self.copy_buffer)
-                elif event.key == pg.K_z and keyboard_mods & pg.KMOD_LSHIFT:
+                elif event.key == pg.K_z and keyboard_mods & pg.KMOD_SHIFT:
                     self.redo()
                 elif event.key == pg.K_z:
                     self.undo()
@@ -205,6 +258,7 @@ class Grid:
             else:
                 if event.key == pg.K_ESCAPE:
                     self.highlighting = None
+                    self.stamp_anchor = None
                     self.update_display()
                 elif event.key == pg.K_UP:
                     self.scroll[1] += self.scroll_step
@@ -217,21 +271,26 @@ class Grid:
         if event.type == pg.KEYDOWN:
             if event.key == pg.K_SPACE:
                 self.run()
-            if (event.key == pg.K_d and event.mod & pg.KMOD_LCTRL) or event.key == pg.K_DELETE:
+            if (event.key == pg.K_d and event.mod & pg.KMOD_CTRL) or event.key == pg.K_DELETE:
                 self.clear()
-            if event.key == pg.K_s and event.mod & pg.KMOD_LCTRL and keyboard_mods & pg.KMOD_LSHIFT:
+            if event.key == pg.K_s and event.mod & pg.KMOD_CTRL and keyboard_mods & pg.KMOD_SHIFT:
                 self.save(saveas=True)
-            elif event.key == pg.K_s and event.mod & pg.KMOD_LCTRL:
+            elif event.key == pg.K_s and event.mod & pg.KMOD_CTRL:
                 self.save(saveas=False)
-            if event.key == pg.K_o and event.mod & pg.KMOD_LCTRL:
+            if event.key == pg.K_o and event.mod & pg.KMOD_CTRL:
                 self.open()
             self.update_display()
 
     def run(self):
-        return processing.main(self.field, self.tileset, self.show_message, self.app.simulation_backend)
+        self.field._view_changes = self.changes
+        try:
+            return processing.main(self.field, self.tileset, self.show_message, self.app.simulation_backend)
+        finally:
+            self.field._view_changes = None
 
     def update_display(self):
         self.display = self.get_current_surface()
+        self.changes.clear()
 
     def get_line_tiles(self):
         row, column = set(), set()
@@ -245,7 +304,7 @@ class Grid:
         return row, column
 
     def draw_line(self, surface: pg.Surface):
-        if self.active_tile:
+        if self.line and self.active_tile:
             _tile_side = self.tile_side * self.zoom_scale
             row, column = self.get_line_tiles()
             for tpos, tile in row | column:
@@ -260,43 +319,66 @@ class Grid:
 
     def draw(self, surface):
         surface.blit(self.display, self.rect)
-        if self.rect.collidepoint(pg.mouse.get_pos()) and self.active_tile:
-            surface.blit(self.tileset.get_tile_image(self.active_tile, scale=2), pg.mouse.get_pos())
+        viewport = self.rect.clip(surface.get_rect())
+        if not viewport:
+            return
+        canvas = surface.subsurface(viewport)
+        self.draw_line(canvas)
+        mouse = pg.mouse.get_pos()
+        if self.highlighting:
+            self.draw_frame(canvas, self.selection_rect(), "#64c9ff")
+        if self.rect.collidepoint(mouse):
+            if self.stamp_anchor is not None:
+                origin = self.stamp_origin(self.mouse_pos2tile(mouse))
+                self.draw_frame(canvas, pg.Rect(origin, self.copy_buffer.size), "#79e1a4")
+            elif self.active_tile:
+                surface.blit(self.tileset.get_tile_image(self.active_tile, scale=2), mouse)
+
+    def draw_frame(self, canvas, area, color):
+        side = self.tile_side * self.zoom_scale
+        rect = pg.Rect(self.cell_origin(area.topleft), (area.w * side, area.h * side))
+        visible = rect.clip(canvas.get_rect())
+        if not visible:
+            return
+        if self.tint is None or self.tint.get_size() != visible.size or self.tint_color != color:
+            self.tint = pg.Surface(visible.size, pg.SRCALPHA)
+            self.tint.fill((*pg.Color(color)[:3], 28))
+            self.tint_color = color
+        canvas.blit(self.tint, visible)
+        pg.draw.rect(canvas, color, rect, 2)
+        for corner in (rect.topleft, rect.topright, rect.bottomleft, rect.bottomright):
+            pg.draw.rect(canvas, color, (corner[0]-2, corner[1]-2, 5, 5))
+        label = self.overlay_font.render(f"{area.w} × {area.h}", True, "white", "#243446")
+        canvas.blit(label, (visible.left + 3, max(0, visible.top - label.get_height())))
+
+    def stamp_origin(self, pos):
+        return pos[0] - self.stamp_anchor[0], pos[1] - self.stamp_anchor[1]
 
     def clear(self, save_history=True):
         if self.highlighting:
-            hl_p1, hl_p2 = self.highlighting
-            minx, miny, maxx, maxy = min(hl_p1[0], hl_p2[0]), min(hl_p1[1], hl_p2[1]), max(hl_p1[0], hl_p2[0]), max(
-                hl_p1[1], hl_p2[1])
-            new_clear = [[None] * (maxx - minx)] * (maxy - miny)
-            self.paste((minx, miny), new_clear, save_history=save_history)
+            area = self.selection_rect()
+            self.set_from_dict({pos: None for pos, _ in self.field.items_in(*area)}, save_history)
 
     def copy_highlight(self, dell=False, save_history=True):
-        hl_p1, hl_p2 = self.highlighting
-        minx, miny, maxx, maxy = min(hl_p1[0], hl_p2[0]), min(hl_p1[1], hl_p2[1]), max(hl_p1[0], hl_p2[0]), max(
-            hl_p1[1], hl_p2[1])
-        self.copy_buffer = []
-        for y in range(miny, maxy):
-            self.copy_buffer.append([])
-            for x in range(minx, maxx):
-                self.copy_buffer[-1].append(self.field[(x, y)])
-                if dell:
-                    self.field[(x, y)] = None
-        if save_history and self.copy_buffer:
-            new = [[None] * len(self.copy_buffer[0])] * len(self.copy_buffer)
-            self.add_action_history({"type": "replace_group", "pos": (minx, miny),
-                                     "old": list(self.copy_buffer), "new": new})
+        if self.highlighting:
+            area = self.selection_rect()
+            tiles = {(x - area.x, y - area.y): tile
+                     for (x, y), tile in self.field.items_in(*area)}
+            self.copy_buffer = Region(area.size, tiles)
+            if dell:
+                self.clear(save_history)
 
     def paste(self, pos, buffer, save_history=True):
-        last = []
-        for iy in range(len(buffer)):
-            last.append([])
-            for ix in range(len(buffer[0])):
-                npos = pos[0] + ix, pos[1] + iy
-                last[-1].append(self.field[npos])
-                self.set_tile(npos, buffer[iy][ix], save_history=False)
-        if save_history:
-            self.add_action_history({"type": "replace_group", "pos": pos, "old": last, "new": list(buffer)})
+        if not buffer:
+            return
+        if isinstance(buffer, Region):
+            x, y = pos
+            new = {p: None for p, _ in self.field.items_in(x, y, *buffer.size)}
+            new.update({(x + dx, y + dy): tile for (dx, dy), tile in buffer.tiles.items()})
+        else:
+            new = {(pos[0]+dx, pos[1]+dy): tile for dy, row in enumerate(buffer)
+                   for dx, tile in enumerate(row)}
+        self.set_from_dict(new, save_history)
 
     def add_action_history(self, action: dict):
         self.set_is_saved(False)
@@ -305,13 +387,11 @@ class Grid:
             del self.history[self.history_iter + 1:]
             self.history_iter = -1
         self.history.append(action)
-        print("action", action)
 
     def undo(self):
-        self.set_is_saved(False)
-        print("u", self.history_iter)
         if not self.history or self.history_iter < -len(self.history):
             return
+        self.set_is_saved(False)
         action = self.history[self.history_iter]
         _field = self.field
         self.field = action.get("field", self.field)
@@ -325,14 +405,13 @@ class Grid:
         self.field = _field
 
     def redo(self):
-        self.set_is_saved(False)
-        print("r", self.history_iter)
         if not self.history or self.history_iter == -1:
             return
+        self.history_iter += 1
+        self.set_is_saved(False)
         action = self.history[self.history_iter]
         _field = self.field
         self.field = action.get("field", self.field)
-        self.history_iter += 1
         if action["type"] == "replace":
             self.set_tile(action["pos"], action["new"], save_history=False)
         elif action["type"] == "replace_group":
@@ -343,11 +422,14 @@ class Grid:
 
     def set_from_dict(self, new, save_history=True):
         old = {}
-        for tpos, tile in new.items():
-            old[tpos] = self.field[tpos]
-            self.set_tile(tpos, tile, save_history=False)
-        if save_history:
-            self.add_action_history({"type": "replace_group_d", "old": old, "new": new})
+        for pos, tile in new.items():
+            previous = self.field[pos]
+            if previous != tile:
+                old[pos] = previous
+                self.field[pos] = tile
+        if save_history and old:
+            self.add_action_history({"type": "replace_group_d", "old": old,
+                                     "new": {pos: new[pos] for pos in old}})
 
     def open(self, directory=None, as_example=False):
         if directory is None:
@@ -365,6 +447,9 @@ class Grid:
                     else:
                         self.main_field.set_all(data)
                         self.field = self.main_field
+                self.highlighting = self.stamp_anchor = self.copy_buffer = None
+                self.history.clear()
+                self.history_iter = -1
                 if as_example:
                     set_filename("", title=directory.stem)
                 else:

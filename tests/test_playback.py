@@ -28,3 +28,18 @@ class PlaybackTests(TestCase):
         self.assertEqual(app.grid.run.call_count, 3)
         bar.advance(1050)
         self.assertEqual(app.grid.run.call_count, 4)
+
+    def test_due_ticks_share_a_frame_and_report_observed_rate(self):
+        pg.font.init()
+        app = Mock()
+        app.grid.run.return_value = True
+        bar = SimulationBar(app, 10)
+        with patch("pygame.time.get_ticks", return_value=0), patch("libs.SimulationBar.perf_counter", return_value=0):
+            bar.toggle()
+            for now in range(0, 1001, 20):
+                bar.advance(now)
+        self.assertEqual(app.grid.run.call_count, 101)
+        self.assertEqual(app.grid.refresh_simulation.call_count, 51)
+        self.assertEqual(bar.ticks_per_second, 101)
+        bar.toggle()
+        self.assertEqual(bar.ticks_per_second, 0)

@@ -156,3 +156,15 @@ as on. Logical AND/OR/XOR/NOT produce a single 0 or 1. No converter is needed.
 The three-input packer places its top, left and bottom inputs into bits 0, 1
 and 2 respectively. The unpacker exposes bits 0, 1 and 2 on its top, right
 and bottom outputs. Other bits stay on the original wire.
+
+### Sampling and placing blocks
+
+Click the middle mouse button to pick a block with its rotation. Drag the same
+button to pan. Shift-drag with the left button to select cells in any direction.
+The blue frame shows the selection dimensions. Middle-click inside it to take
+the whole rectangle as a stamp. The green placement frame follows the cursor,
+anchored at the sampled cell. Left-click places another copy, including empty
+cells. Escape cancels the stamp. One undo reverses one placement.
+
+During playback the toolbar shows the requested interval in milliseconds and
+the measured number of completed ticks per second. F1 opens the controls.

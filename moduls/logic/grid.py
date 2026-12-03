@@ -1,4 +1,4 @@
-from libs import ColorSchema
+from libs.ColorSchema import ColorSchema
 from libs.GridSurface import Grid as _Grid, get_caption, update_caption
 from .chunk_grid import ChunkGrid
 from .tileset import TileSet
@@ -13,8 +13,9 @@ class Grid(_Grid):
         self.edit_function = None
 
     def pg_event(self, event):
+        cancel_selection = self.highlighting is not None or self.stamp_anchor is not None
         super().pg_event(event)
-        if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+        if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE and not cancel_selection and self.edit_function:
             self.close_function()
 
     def get_line_tiles(self):
@@ -37,6 +38,7 @@ class Grid(_Grid):
     def open_function(self, f):
         if self.edit_function:
             self.close_function()
+        self.highlighting = self.line = self.stamp_anchor = None
         self.field = f["field"]
         self.edit_function = f
         caption = get_caption()

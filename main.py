@@ -92,6 +92,9 @@ class GridEditApp(App.App):
             return
         if self.examples.visible:
             self.examples.pg_event(event, self.rect)
+            if not self.examples.visible and self.playback.active:
+                self.playback.next_tick = self.playback.rate_since = pg.time.get_ticks()
+                self.playback.rate_count = 0
             return
         if self.playback.pg_event(event):
             return

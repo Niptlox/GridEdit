@@ -141,7 +141,9 @@ class ToolsMenu:
                 return
             if mods & pg.KMOD_SHIFT:
                 keys = self.tileset.lst_tilekeys_of_groups
-                self.set_active_tool((keys[(keys.index(key) - step) % len(keys)], rotation))
+                if keys:
+                    index = keys.index(key) if key in keys else 0
+                    self.set_active_tool((keys[(index - step) % len(keys)], rotation))
                 return
         if over_menu:
             self.scroll[1] += step * self.color_schema.toolsmenu_vscroll_step

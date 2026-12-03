@@ -1,4 +1,6 @@
 from libs.Tileset import TileSet as _TileSet, load_images
+from .annotations import is_comment
+from .editor_blocks import install, display_base, display_value, image
 
 
 class TileSet(_TileSet):
@@ -27,6 +29,27 @@ class TileSet(_TileSet):
         self.function_config = data.get("functions")
         if self.function_config:
             self.function_colors = load_images(self.path, self.function_config["colors"])
+
+        install(self)
+
+    def get_properties(self, tile_key):
+        if is_comment(tile_key):
+            tile_key = 'comment'
+        return super().get_properties(display_base(tile_key) or tile_key)
+
+    def get_tile(self, key):
+        if isinstance(key, str):
+            key = (key, 0)
+        name, rotation = key
+        if is_comment(name):
+            name = 'comment'
+        return super().get_tile((display_base(name) or name, rotation))
+
+    def get_tile_image(self, key, scale=1):
+        name, rotation = (key, 0) if isinstance(key, str) else key
+        if display_base(name) and ':' in name:
+            return image(display_value(name), ((rotation)%4,), side=max(1,round(16*scale)))
+        return super().get_tile_image(key, scale)
 
     def new_function(self, name, field):
         index = self.function_last_id

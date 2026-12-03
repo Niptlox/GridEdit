@@ -61,7 +61,7 @@ class TickTests(unittest.TestCase):
         self.assertEqual(self.grid[1, 0][0], "lamp_on")
 
     def test_clock_counter_example(self):
-        example = Path(__file__).resolve().parents[2] / "examples" / "clock-counter-2bit.lg"
+        example = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "clock-counter-2bit.lg"
         with example.open("rb") as stream:
             circuit = pickle.load(stream)
         self.grid, self.tiles = circuit["field"], circuit["tileset"]

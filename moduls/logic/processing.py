@@ -72,6 +72,8 @@ class Processor:
         sources = set()
         for (key, rotation), positions in self.field.tile_locations.items():
             prop = self.tileset.get_properties(key)
+            if prop.get("annotation"):
+                continue
             for pos in positions:
                 outputs = tuple((pos, (side + rotation) % 4) for side in prop["output"])
                 if prop.get("path"):
@@ -147,6 +149,11 @@ class Processor:
                 if self.field[pos][0] != key:
                     self.field[pos] = key, rotation
             return indicate
+        if op == "word_indicator":
+            base = key.partition(':')[0]
+            def indicate_word(args):
+                self.field[pos] = f'{base}:{args[0]}', rotation
+            return indicate_word
         if op == "argument":
             return lambda args: uint32(self.function_inputs.get(prop["port"], 0))
         if op == "result":
@@ -165,6 +172,9 @@ class Processor:
             return call
 
         operations = {
+            "div_safe": lambda args: args[0] // args[1] if args[1] else 0,
+            "absdiff": lambda args: abs(args[0]-args[1]),
+            "mask_word": lambda args: args[0] if args[1] else 0,
             "bit_not": lambda args: ~args[0],
             "mux": lambda args: args[1] if args[2] else args[0],
             "demux": lambda args: (0, args[0]) if args[1] else (args[0], 0),

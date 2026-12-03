@@ -11,7 +11,7 @@ from moduls.logic.tileset import TileSet
 @unittest.skipUnless(find_spec("wasmtime"), "install wasmtime for native backend tests")
 class WasmTests(unittest.TestCase):
     def test_example_matches_python_each_tick(self):
-        source = Path("examples/clock-counter-2bit.lg").read_bytes()
+        source = Path("tests/fixtures/clock-counter-2bit.lg").read_bytes()
         circuits = [pickle.loads(source) for _ in range(2)]
         processors = [Processor(c["field"], c["tileset"], mode)
                       for c, mode in zip(circuits, ("auto", "python"))]

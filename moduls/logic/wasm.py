@@ -112,13 +112,19 @@ def emit(plan, layout, name, arguments, results):
             address = layout.size
             result = f"{layout.allocate(4)} i32.load"
             layout.sources.append((address, plan.operations[pos]))
-        elif op == "indicator":
+        elif op in ("indicator", "word_indicator"):
             address = layout.size
             code.append(f"{layout.allocate(4)} {args[0]} i32.store")
             layout.indicators.append((address, plan.operations[pos]))
             continue
         elif op and op.startswith("i32.") and op[4:] in I32:
             result = " ".join([*args, op])
+        elif op == "div_safe":
+            result = f"{args[1]} i32.eqz if (result i32) i32.const 0 else {args[0]} {args[1]} i32.div_u end"
+        elif op == "absdiff":
+            result = f"{args[0]} {args[1]} i32.lt_u if (result i32) {args[1]} {args[0]} i32.sub else {args[0]} {args[1]} i32.sub end"
+        elif op == "mask_word":
+            result = f"{args[0]} i32.const 0 {args[1]} select"
         elif op == "bit_not":
             result = f"{args[0]} i32.const -1 i32.xor"
         elif op == "mux":

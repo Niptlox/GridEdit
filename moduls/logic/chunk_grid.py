@@ -1,4 +1,6 @@
 from .processing import main
+from .annotations import is_comment
+from .editor_blocks import display_base
 from libs.ChunkGrid import ChunkGrid as _ChunkGrid
 
 
@@ -10,15 +12,26 @@ class ChunkGrid(_ChunkGrid):
         self.function_result = {}
 
     revision = 0
+    comment_revision = 0
 
     def __setitem__(self, pos, value):
         old = self[pos]
         if value == old:
             return
         super().__setitem__(pos, value)
+        if old and not self.tile_locations[old]:
+            del self.tile_locations[old]
         if getattr(self, "_view_changes", None) is not None:
             self._view_changes.add(pos)
+        old_comment = old is not None and is_comment(old[0])
+        new_comment = value is not None and is_comment(value[0])
+        if old_comment or new_comment:
+            self.comment_revision += 1
+            if (old is None or old_comment) and (value is None or new_comment):
+                return
         if old and value and old[1] == value[1]:
+            if display_base(old[0]) and display_base(old[0]) == display_base(value[0]):
+                return
             states = getattr(self, "_state_families", {}).get(old[0], ())
             if value[0] in states:
                 return
@@ -27,11 +40,14 @@ class ChunkGrid(_ChunkGrid):
     def clear(self):
         super().clear()
         self.revision += 1
+        self.comment_revision += 1
 
     def set_all(self, obj):
         revision = self.revision
+        comment_revision = self.comment_revision
         super().set_all(obj)
         self.revision = revision + 1
+        self.comment_revision = comment_revision + 1
         self._processor = None
 
     def __getstate__(self):

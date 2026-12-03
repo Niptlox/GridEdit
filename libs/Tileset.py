@@ -109,15 +109,14 @@ class TileSet(UClass):
             else:
                 rotates = [0] * len(keys)
             keys_r = list(zip(keys, rotates))
-            if json_data.get("preview"):
-                preview = load_images(self.path, json_data.get("preview"))
-                if self.autorotate_tile:
-                    preview = sum([auto_rotate_image(img) for img in preview], [])
-                else:
-                    preview = [(img, 0) for img in preview]
-            else:
-                preview = tiles
-
+            # Preview atlases may contain only the original subset of blocks.
+            # Keep the index aligned with every tile and rotation.
+            preview_images = load_images(self.path, json_data["preview"]) if json_data.get("preview") else []
+            preview_by_key = dict(zip(_keys, preview_images))
+            preview = []
+            for image, (key, rotation) in zip(tiles, keys_r):
+                small = preview_by_key.get(key)
+                preview.append((pg.transform.rotate(small, -90 * rotation) if small is not None else image, rotation))
             self.tiles = list(zip(tiles, preview, keys_r))
             self.tiles_dict = {key_r: i for i, key_r in enumerate(keys_r)}
         else:

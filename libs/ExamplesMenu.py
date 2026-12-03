@@ -74,6 +74,7 @@ class ExamplesMenu:
             y = box.y + 40 + row * self.row_height
             if self.first + row == self.selected:
                 pg.draw.rect(surface, "#465e78", (box.x + 5, y, box.w - 10, self.row_height - 2))
-            name = "Двухбитный счётчик" if path.name == "clock-counter-2bit.lg" else path.stem.replace("-", " ")
+            name = {"clock-counter-2bit.lg": "Двухбитный счётчик",
+                    "clock-counter-4bit.lg": "Четырёхбитный счётчик"}.get(path.name, path.stem.replace("-", " "))
             label(name, y + 5)
         surface.set_clip(previous)

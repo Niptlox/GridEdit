@@ -66,7 +66,7 @@ class GridEditApp(App.App):
                 cols = max(xs) - min(xs) + 1
                 rows = max(ys) - min(ys) + 1
                 size = min(self.grid.rect.w / (cols + 1), self.grid.rect.h / (rows + 1))
-                self.grid.zoom_scale = max(self.grid.zoom_min, min(4, size / self.grid.tile_side))
+                self.grid.zoom_scale = max(self.grid.zoom_min, min(4, int(size) / self.grid.tile_side))
                 side = self.grid.zoom_scale * self.grid.tile_side
                 self.grid.scroll = [(self.grid.rect.w / side - cols) / 2 - min(xs),
                                     (self.grid.rect.h / side - rows) / 2 - min(ys)]

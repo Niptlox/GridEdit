@@ -9,6 +9,34 @@ class ChunkGrid(_ChunkGrid):
         self.function_input = {}
         self.function_result = {}
 
+    revision = 0
+
+    def __setitem__(self, pos, value):
+        old = self[pos]
+        if value == old:
+            return
+        super().__setitem__(pos, value)
+        if old and value and old[1] == value[1]:
+            pair = {old[0], value[0]}
+            if pair in ({"input_on", "input_off"}, {"lamp_on", "lamp_off"}):
+                return
+        self.revision += 1
+
+    def clear(self):
+        super().clear()
+        self.revision += 1
+
+    def set_all(self, obj):
+        revision = self.revision
+        super().set_all(obj)
+        self.revision = revision + 1
+        self._processor = None
+
+    def __getstate__(self):
+        state = super().__getstate__()
+        state.pop("_processor", None)
+        return state
+
     def set_tile_key(self, pos, tile_key):
         self[pos] = tile_key, self[pos][1]
 

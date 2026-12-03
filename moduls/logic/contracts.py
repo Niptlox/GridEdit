@@ -116,13 +116,14 @@ def bus(key):
         for side in (0, 1, 2):
             probe(grid, side)
     for bits in product((False, True), repeat=3):
+        word = bits[0] + 2 * bits[1] + 4 * bits[2]
         if key == "packer3to1":
             for side, value in zip((0, 3, 2), bits):
                 source(grid, side, value)
             step(grid)
-            expect(grid.function_result[1], list(bits), (key, bits))
+            expect(grid.function_result[1], word, (key, bits))
         else:
-            grid.function_input[0] = list(bits)
+            grid.function_input[0] = word
             step(grid)
             expect(tuple(lit(grid, side) for side in (0, 1, 2)), bits, (key, bits))
 
@@ -191,7 +192,20 @@ def set_reset(key):
         expect(lit(grid, 1), expected, (key, write, reset))
 
 
+def add_word(key):
+    grid = ChunkGrid()
+    grid[0, 0] = key, 0
+    grid[0, 1] = "function_in_0", 2
+    grid[-1, 0] = "function_in_3", 3
+    grid[0, -1] = "function_out_1", 0
+    for a, b, expected in [(5, 9, 14), (0xffffffff, 1, 0), (0x80000000, 0x80000000, 0)]:
+        grid.function_input = {0: a, 3: b}
+        step(grid)
+        expect(grid.function_result[1], expected, (key, a, b))
+
+
 CHECKS = {
+    "add_u32": add_word,
     "memory_sr": set_reset,
     **dict.fromkeys(GATES, gate),
     **dict.fromkeys(CHANNELS, wire),

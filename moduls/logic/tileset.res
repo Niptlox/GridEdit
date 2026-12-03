@@ -239,24 +239,27 @@
       "packer3to1",
       {
         "label": "packer 3 to 1",
+        "wasm_op": "pack",
         "input": [0, 3, 2],
         "output": [1],
-        "processing": "lambda x023: x023"
+        "processing": "lambda x023: pack(x023)"
       }
     ],
     [
       "unpacker1to3",
       {
         "label": "unpacker 1 to 3",
+        "wasm_op": "unpack",
         "input": [3],
         "output": [0, 1, 2],
-        "processing": "lambda x: x"
+        "processing": "lambda x: unpack(x, 3)"
       }
     ],
     ["delay_2", {"label": "Delay (2 ticks)", "input": [2], "output": [0], "delay": 2}],
     ["clock_1", {"label": "Clock (1 tick)", "input": [], "output": [0], "clock": 1}],
     ["memory", {"label": "Memory (data below, write right)", "input": [2, 1], "output": [0], "memory": true}],
-    ["memory_sr", {"label": "Set/reset (set above, reset below)", "input": [0, 2], "output": [1], "memory": "set_reset"}]
+    ["memory_sr", {"label": "Set/reset (set above, reset below)", "input": [0, 2], "output": [1], "memory": "set_reset"}],
+    ["add_u32", {"label": "Add (uint32)", "input": [2, 3], "output": [0], "wasm_op": "add", "processing": "lambda xs: xs[0] + xs[1]"}]
   ],
   "groups": [
     {
@@ -282,7 +285,7 @@
     },
     {
       "title": "Data bus",
-      "tiles": ["packer3to1", "unpacker1to3"]
+      "tiles": ["packer3to1", "unpacker1to3", "add_u32"]
     },
     {"title": "Sequential", "tiles": ["delay_2", "clock_1", "memory", "memory_sr"]},
     {

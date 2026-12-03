@@ -109,12 +109,27 @@ python main.py
 Open the clock counter from **Открыть примеры** and press Enter. After the
 first tick the toolbar shows **Wasm** or **Python**. In the default
 `[simulation]` mode `backend = auto`, GridEdit generates one WebAssembly
-function from the connected boolean circuit. The Python wasmtime package
+function from the connected circuit. The Python wasmtime package
 compiles it for the host CPU. The function and its state are reused across
 ticks, pauses, speed changes and input switches. Layout edits rebuild the plan.
 
-Gates, wires, bridges, lamps, clocks, delays and both memory cells are supported.
-Circuits containing buses, function terminals, user functions or unknown operations
+Gates, wires, bridges, lamps, clocks, delays, both memory cells, pack/unpack and uint32 addition are supported.
+Circuits containing function terminals, user functions or unknown operations
 use the existing Python processor for the whole circuit. A missing wasmtime
 package also selects Python. Set `backend = python` in `settings.ini` and restart
 to force the reference processor. The UI, display and tick scheduling run in Python.
+
+
+### Numeric signals
+
+A wire carries one unsigned 32-bit word. Values wrap modulo 2^32.
+The Add block (inputs below and left, output above) adds two words:
+0xffffffff + 1 produces 0. Wires, diodes, delays, and the data input of a
+write-enabled memory cell preserve the whole word. On shared wires the first
+nonzero driver in the processor’s existing ordering supplies the word.
+
+Lamps, logical gates and control pins interpret zero as off and any other word
+as on. Logical AND/OR/XOR/NOT produce a single 0 or 1. No converter is needed.
+The three-input packer places its top, left and bottom inputs into bits 0, 1
+and 2 respectively. The unpacker exposes bits 0, 1 and 2 on its top, right
+and bottom outputs. Other bits stay on the original wire.

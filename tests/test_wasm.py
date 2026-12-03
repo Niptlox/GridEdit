@@ -36,7 +36,7 @@ class WasmTests(unittest.TestCase):
             main(field, tiles, self.fail)
             self.assertEqual(field[0, -2][0], value)
             self.assertIs(field._processor, compiled)
-        field[0, 1] = "packer3to1", 0
+        field[0, 1] = "function_in_0", 0
         main(field, tiles, self.fail)
         self.assertEqual(field._processor.backend, "Python")
         field[0, 1] = None

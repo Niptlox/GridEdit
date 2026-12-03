@@ -10,13 +10,28 @@ def neighbor(pos, side):
     return (pos[0] + dx, pos[1] + dy), (side + 2) % 4
 
 
+def uint32(value):
+    if isinstance(value, (list, tuple)):
+        # Older saved function inputs used lists in connector order, low bit first.
+        return sum(int(bool(bit)) << i for i, bit in enumerate(value[:32]))
+    return value & 0xffffffff
+
+
+def pack(bits):
+    return sum(int(bool(bit)) << i for i, bit in enumerate(bits))
+
+
+def unpack(word, width):
+    return [(word >> i) & 1 for i in range(width)]
+
+
 def signal(values, drivers):
     # Wires carry the first active driver, including a packed bus value.
     for driver in drivers:
         value = values[driver]
         if value:
             return value
-    return False
+    return 0
 
 
 class Processor:
@@ -94,11 +109,11 @@ class Processor:
                 ticks = prop["delay"]
                 if type(ticks) is not int or ticks < 1:
                     raise ValueError("delay must be a positive tick count")
-                self.state[pos] = deque([False] * ticks, maxlen=ticks)
+                self.state[pos] = deque([0] * ticks, maxlen=ticks)
             elif prop.get("memory"):
                 if prop["memory"] == "set_reset":
                     self.reset_cells.add(pos)
-                self.state[pos] = deque([False], maxlen=1)
+                self.state[pos] = deque([0], maxlen=1)
             elif "clock" in prop:
                 period = prop["clock"]
                 if type(period) is not int or period < 1:
@@ -131,10 +146,12 @@ class Processor:
                 self.field[pos] = key, rotation
 
         return eval(prop["processing"], {
-            "any_v": lambda xs: next((x for x in xs if x), False),
-            "all_v": lambda xs: all(xs) and (xs[-1] if xs else True),
+            "any_v": any,
+            "pack": pack,
+            "unpack": unpack,
+            "all_v": all,
             "switch": switch,
-            "get_input": lambda port: self.function_inputs.get(port, False),
+            "get_input": lambda port: uint32(self.function_inputs.get(port, 0)),
             "set_result": lambda port, value: self.function_results.__setitem__(port, value),
         })
 
@@ -153,11 +170,11 @@ class Processor:
             result = self.operations[pos](args[0] if len(args) == 1 else args)
             ports = self.outputs[pos]
             if len(ports) == 1:
-                values[ports[0]] = result
+                values[ports[0]] = uint32(result)
             elif ports:
                 parts = result if isinstance(result, (list, tuple)) else ()
                 for i, port in enumerate(ports):
-                    values[port] = parts[i] if i < len(parts) else False
+                    values[port] = uint32(parts[i]) if i < len(parts) else 0
         for pos, history in self.state.items():
             inputs = self.inputs[pos]
             if pos in self.reset_cells:
